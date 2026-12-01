@@ -1,0 +1,64 @@
+{
+  "routerMap": [
+    {
+      "name": "MailDetail",
+      "pageSourceFile": "src/main/ets/pages/MailDetail.ets",
+      "buildFunction": "MailDetailBuilder"
+    },
+    {
+      "name": "Compose",
+      "pageSourceFile": "src/main/ets/pages/Compose.ets",
+      "buildFunction": "ComposeBuilder"
+    },
+    {
+      "name": "AddAccount",
+      "pageSourceFile": "src/main/ets/pages/AddAccount.ets",
+      "buildFunction": "AddAccountBuilder"
+    },
+    {
+      "name": "Accounts",
+      "pageSourceFile": "src/main/ets/pages/Accounts.ets",
+      "buildFunction": "AccountsBuilder"
+    },
+    {
+      "name": "SyncSettings",
+      "pageSourceFile": "src/main/ets/pages/SyncSettings.ets",
+      "buildFunction": "SyncSettingsBuilder"
+    },
+    {
+      "name": "NotificationSettings",
+      "pageSourceFile": "src/main/ets/pages/NotificationSettings.ets",
+      "buildFunction": "NotificationSettingsBuilder"
+    },
+    {
+      "name": "SignatureSettings",
+      "pageSourceFile": "src/main/ets/pages/SignatureSettings.ets",
+      "buildFunction": "SignatureSettingsBuilder"
+    },
+    {
+      "name": "SignatureEditor",
+      "pageSourceFile": "src/main/ets/pages/SignatureEditor.ets",
+      "buildFunction": "SignatureEditorBuilder"
+    },
+    {
+      "name": "ThemeSettings",
+      "pageSourceFile": "src/main/ets/pages/ThemeSettings.ets",
+      "buildFunction": "ThemeSettingsBuilder"
+    },
+    {
+      "name": "About",
+      "pageSourceFile": "src/main/ets/pages/About.ets",
+      "buildFunction": "AboutBuilder"
+    },
+    {
+      "name": "LegalDocument",
+      "pageSourceFile": "src/main/ets/pages/LegalDocument.ets",
+      "buildFunction": "LegalDocumentBuilder"
+    },
+    {
+      "name": "HelpCenter",
+      "pageSourceFile": "src/main/ets/pages/HelpCenter.ets",
+      "buildFunction": "HelpCenterBuilder"
+    }
+  ]
+}

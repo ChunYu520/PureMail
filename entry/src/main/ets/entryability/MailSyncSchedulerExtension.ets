@@ -1,0 +1,34 @@
+import { WorkSchedulerExtensionAbility, workScheduler } from '@kit.BackgroundTasksKit';
+import { AccountStore } from '../common/AccountStore';
+import { SettingsStore } from '../common/SettingsStore';
+import { MailSync } from '../common/mail/MailSync';
+import { MockData } from '../model/MailModels';
+
+export default class MailSyncSchedulerExtension extends WorkSchedulerExtensionAbility {
+  private syncing: boolean = false;
+
+  onWorkStart(work: workScheduler.WorkInfo): void {
+    this.syncMailInBackground();
+  }
+
+  onWorkStop(work: workScheduler.WorkInfo): void {
+    console.info(`PureMail background sync stopped: ${work.workId}`);
+  }
+
+  private async syncMailInBackground(): Promise<void> {
+    if (this.syncing) return;
+    this.syncing = true;
+    try {
+      await SettingsStore.reloadBackgroundPreferences(this.context);
+      if (SettingsStore.syncInterval <= 0) return;
+      await AccountStore.init(this.context, false);
+      MockData.accounts = [];
+      await AccountStore.loadIntoMock(false);
+      await MailSync.syncAll(false);
+    } catch (error) {
+      console.info(`PureMail background sync failed: ${error}`);
+    } finally {
+      this.syncing = false;
+    }
+  }
+}

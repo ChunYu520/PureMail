@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- Generated from docs/PRIVACY_POLICY.md. Use docs/build_legal_assets.ps1 to update. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    padding: 4px 16px 20px;
+    background: #fff;
+    color: #19212f;
+    font: 15px/1.75 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  h1 { display: none; }
+  h2 { font-size: 16px; margin-top: 1.6em; }
+  ul { padding-inline-start: 1.4em; }
+  li + li { margin-top: .5em; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border: 1px solid #d5dce5; text-align: left; vertical-align: top; padding: 7px; }
+  a { color: #2455bf; }
+  @media (max-width: 420px) {
+    table, tbody, tr, td { display: block; width: auto; }
+    thead { display: none; }
+    tr { padding: 8px; margin: 8px 0; border: 1px solid #d5dce5; border-radius: 8px; }
+    td { padding: 2px 4px; border: 0; }
+    td:first-child { font-weight: 650; }
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #202126; color: #eef1f8; }
+    th, td, tr { border-color: #505767; }
+    a { color: #a9c5ff; }
+  }
+</style>
+</head>
+<body>
+<h1 id="puremail">PureMail 隐私政策</h1>
+<p><strong>个人信息处理者</strong> 王海洋<br />
+<strong>联系方式</strong> xingyou@outlook.com<br />
+<strong>更新日期</strong> 2026.11.29<br />
+<strong>生效日期</strong> 2026.11.29</p>
+<p>本政策适用于 PureMail 的 HarmonyOS 应用。PureMail 通过 Microsoft 登录和 Microsoft Graph 连接 Outlook.com 及 Microsoft 365 邮箱。我们在下文说明应用会处理哪些信息、这些信息会去哪里，以及你如何管理它们。</p>
+<h2 id="section">一、我们如何处理你的信息</h2>
+<table>
+<thead>
+<tr>
+<th>使用场景</th>
+<th>处理的信息</th>
+<th>用途及处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>连接 Microsoft 邮箱</td>
+<td>可选填的邮箱地址、Microsoft 返回的账户标识、邮箱地址、显示名称、头像、授权令牌和有效期</td>
+<td>邮箱地址可作为登录提示传给 Microsoft。Microsoft 登录页面负责身份验证。PureMail 用授权令牌访问邮箱和续期授权，会在设备上保存账户资料，并使用 HarmonyOS 的 HUKS 加密保存访问令牌及刷新令牌。</td>
+</tr>
+<tr>
+<td>同步与阅读邮件</td>
+<td>文件夹和子目录、邮件标识、主题、发件人和收件人、时间、摘要、正文、已读和星标状态、附件信息</td>
+<td>通过 Microsoft Graph 获取你授权访问的邮件。部分信息会写入应用的本地数据库，以便显示邮件和缓存内容。打开带附件的邮件时，应用从 Microsoft 查询附件清单。点击保存时，应用下载文件，并由你选择保存位置。</td>
+</tr>
+<tr>
+<td>管理和发送邮件</td>
+<td>已读、星标、移动、归档、删除等操作所需的邮件及目录标识，以及发件人、收件人、抄送、密送、主题、正文和你选取的附件</td>
+<td>对需要在邮箱中生效的操作，应用会向 Microsoft Graph 发出请求。点击发送时，邮件内容和选取的附件会提交给 Microsoft，由邮件服务向指定收件人投递。保存草稿时，草稿和已选附件会保存在本设备的应用数据中。</td>
+</tr>
+<tr>
+<td>邮件重点和提醒</td>
+<td>正文与摘要、未读状态、新邮件数量、通知及免打扰设置</td>
+<td>邮件重点由设备上的规则从邮件内容中提取。启用新邮件通知并取得系统许可后，应用可通过系统通知显示邮箱地址和新邮件数量。</td>
+</tr>
+<tr>
+<td>应用设置和支持</td>
+<td>外观、同步范围与频率、邮件签名、已同意的条款版本，以及你主动提供的联系信息和问题描述</td>
+<td>设置、签名和条款同意记录保存在设备上。你主动联系我们时，我们使用你提供的信息处理反馈、核验和回复相关请求。请勿发送密码、验证码或完整的邮箱访问令牌。</td>
+</tr>
+</tbody>
+</table>
+<p>连接邮箱功能需要 Microsoft 的身份验证以及读取账户资料、读写邮件和发送邮件的授权。你可以取消授权。取消后无法使用需要该授权的邮箱功能。通知可以在应用或系统设置中关闭。添加或保存附件时，应用通过系统文件选择器访问你指定的文件或保存位置。</p>
+<h2 id="section-1">二、哪些服务会接收信息</h2>
+<ul>
+<li><strong>Microsoft 登录和 Microsoft Graph</strong>。用于身份验证、账户资料读取、邮箱同步、邮件操作和发送。Microsoft 对其服务处理的信息适用其隐私声明。工作或学校账户还可能受所在组织的管理和数据政策约束。<a href="https://www.microsoft.com/zh-CN/privacy/privacystatement">Microsoft 隐私声明</a></li>
+<li><strong>邮件收件人与邮件服务</strong>。当你发送、回复或转发时，Microsoft 会按你指定的地址处理投递。收件人及其邮件服务可以接收并保存相应内容。</li>
+<li><strong>邮件中的远程内容提供方</strong>。查看图文邮件时，邮件里的外部图片或字体可能直接从其提供方加载。提供方可能获知你的 IP 地址、访问时间，以及资源地址中包含的标识。你可在详情页切换到纯文本阅读。</li>
+<li><strong>HarmonyOS 系统服务</strong>。应用使用系统提供的文件选择、密钥保护、通知和定时任务能力。设备的系统备份与恢复设置也可能影响应用数据的备份和恢复。</li>
+</ul>
+<p>我们按功能需要使用上述服务。法律要求披露个人信息时，我们会按法定范围处理。Microsoft 的实际处理地点取决于账户类型、所在组织及其部署方式，相关信息可能在你所在国家或地区之外处理。涉及我们向境外接收方提供个人信息时，我们将按适用法律告知接收方及联系方式、处理范围、行使权利的方式，并在依法需要时取得单独同意。</p>
+<h2 id="section-2">三、保存、删除和保护</h2>
+<p>邮箱缓存、资料以及设置存放在应用的本地数据区。授权令牌使用 HUKS 保护，应用与 Microsoft 登录及邮箱服务通过 HTTPS 通信。缓存范围受你的同步设置影响，联网同步后可能重新下载缓存内容。</p>
+<ul>
+<li><strong>清理邮件缓存</strong>。在「设置 → 缓存清理」删除应用在本设备保存的邮件缓存。邮箱配置、登录凭证和本机草稿仍可继续使用。</li>
+<li><strong>删除本机草稿</strong>。在写邮件页删除你保存的本机草稿，其正文和随草稿保存的附件一起清除。草稿成功发出后，应用会尝试清理对应的本机草稿。</li>
+<li><strong>移除账户</strong>。在「设置 → 账户管理」移除账户，会删除该账户在应用内保存的授权令牌、资料、邮件缓存和本机草稿。Microsoft 邮箱本身及其中的邮件继续由 Microsoft 管理。若需撤销对 PureMail 的授权，请在 Microsoft 账户或组织的授权管理中处理。</li>
+<li><strong>删除已导出的附件</strong>。通过系统文件选择器保存的附件由所选位置管理，可在系统文件管理器中删除。</li>
+</ul>
+<p>你主动提供的支持材料会在处理请求所需期间保存，法律另有要求的，依其规定。若发生个人信息安全事件，我们会依法采取补救措施，并在需要时通知受影响的个人和有关主管部门。</p>
+<h2 id="section-3">四、你的权利与联系我们</h2>
+<p>你可以通过本政策开头的邮箱提出查阅、复制、更正、删除、撤回同意、限制或拒绝处理，以及解释说明等请求。为避免将信息提供给他人，我们可能核验你的身份，并会依法处理和答复。Microsoft 账户或邮件服务器上的信息，也可以通过 Outlook、Microsoft 账户或组织管理员管理。</p>
+<p>PureMail 面向能够依法使用电子邮箱的用户。未成年人应在监护人指导下使用。不满十四周岁的儿童如需使用，应由监护人阅读本政策并依法同意。监护人可通过上述邮箱联系我们，行使与儿童个人信息有关的权利。</p>
+<h2 id="section-4">五、政策变更</h2>
+<p>当处理目的、方式、信息种类或你的权利发生重要变化时，我们会通过应用内提示或适当方式说明变更及其生效日期。依法需要重新征得同意时，我们会在开始相关处理前取得同意。</p>
+
+</body>
+</html>
