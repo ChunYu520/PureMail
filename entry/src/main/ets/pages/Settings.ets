@@ -28,6 +28,8 @@ interface SettingGroup {
 @Component
 export struct SettingsPanel {
   @StorageProp('puremail_accent_color') accentColor: string = '#2B5CE6';
+  @StorageProp('puremail_notify_enabled') @Watch('rebuild') notifyOn: boolean = false;
+  @StorageProp('puremail_foreground_tick') @Watch('refreshNotificationPermission') foregroundTick: number = 0;
   @Prop accountId: string = '';
   @Prop refreshTick: number = 0;
   onClose: () => void = (): void => {};
@@ -44,18 +46,18 @@ export struct SettingsPanel {
   @State private panelHeight: number = 0;
   private openFrame: number = -1;
   @State groups: SettingGroup[] = [];
-  @State notificationPermissionEnabled: boolean = false;
+  private notificationPermissionEnabled: boolean | undefined = undefined;
+  private requestingNotificationPermission: boolean = false;
 
   aboutToAppear(): void {
     this.rebuild();
-    NotificationService.isPermissionEnabled().then((enabled: boolean): void => {
-      this.notificationPermissionEnabled = enabled;
-      this.rebuild();
-    }).catch((error: Error): void => {
-      this.notificationPermissionEnabled = false;
-      this.rebuild();
-      console.info(`PureMail notification permission query failed: ${error.message}`);
-    });
+    this.refreshNotificationPermission();
+  }
+
+  private async refreshNotificationPermission(): Promise<void> {
+    this.notificationPermissionEnabled = await NotificationService.isPermissionEnabled()
+      .catch((): undefined => undefined);
+    this.rebuild();
   }
 
   private rebuild(): void {
@@ -132,15 +134,16 @@ export struct SettingsPanel {
         items: [
           {
             title: '新邮件通知',
+            subtitle: this.notifyOn && this.notificationPermissionEnabled === false ? '需在系统设置中允许通知' : undefined,
             icon: $r('sys.symbol.bell'),
             isToggle: true,
-            toggleOn: SettingsStore.notifyEnabled && this.notificationPermissionEnabled,
+            toggleOn: this.notifyOn,
             actionKey: 'notify'
           },
           {
-            title: '免打扰时段',
+            title: '通知设置',
             icon: $r('sys.symbol.moon'),
-            rightText: SettingsStore.dndEnabled ? SettingsStore.dndRangeText() : '关闭',
+            rightText: SettingsStore.dndEnabled ? SettingsStore.dndRangeText() : '免打扰已关闭',
             isToggle: false,
             toggleOn: false,
             routeName: 'NotificationSettings'
@@ -182,23 +185,19 @@ export struct SettingsPanel {
     ];
   }
 
-  private onNotifyToggle(isOn: boolean): void {
-    if (!isOn) {
-      SettingsStore.setNotifyEnabled(false);
-      this.rebuild();
-      return;
+  private async onNotifyToggle(isOn: boolean): Promise<void> {
+    SettingsStore.setNotifyEnabled(isOn);
+    if (!isOn || this.requestingNotificationPermission) return;
+    this.requestingNotificationPermission = true;
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await NotificationService.requestPermission(context);
+    } catch (error) {
+      console.info(`PureMail notification authorization failed: ${error}`);
+    } finally {
+      this.requestingNotificationPermission = false;
+      await this.refreshNotificationPermission();
     }
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    NotificationService.requestPermission(context).then((): void => {
-      this.notificationPermissionEnabled = true;
-      SettingsStore.setNotifyEnabled(true);
-      this.rebuild();
-    }).catch((error: Error): void => {
-      this.notificationPermissionEnabled = false;
-      SettingsStore.setNotifyEnabled(false);
-      this.rebuild();
-      this.getUIContext().getPromptAction().showToast({ message: `通知权限未开启：${error.message}` });
-    });
   }
 
   private clearCache(): void {
@@ -477,7 +476,7 @@ export struct SettingsPanel {
             ListItem() {
               this.SettingRow(item)
             }
-          }, (item: SettingItem) => item.title + ':' + (item.rightText ?? '') + ':' + item.toggleOn)
+          }, (item: SettingItem) => `${item.title}:${item.rightText ?? ''}:${item.subtitle ?? ''}:${item.toggleOn}`)
         }, (group: SettingGroup) => group.header)
 
         ListItem() {

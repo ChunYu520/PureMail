@@ -132,55 +132,64 @@ export class MailSync {
     if (notifyUi) {
       MailSync.loadProfilePhoto(account, secret);
     }
-    const ordered: GraphFolderTarget[] = [new GraphFolderTarget('inbox',
-      FolderInfo.of(Folders.INBOX, Folders.labelOf(Folders.INBOX), 'folder'))];
-    if (notifyUi) {
-      const targets: GraphFolderTarget[] = await GraphMailService.fetchFolders(secret);
-      const folders: FolderInfo[] = targets.map((target: GraphFolderTarget): FolderInfo => target.info);
-      if (!await AccountStore.saveFolderList(account.id, folders)) return 0;
-      if (MockData.findAccountById(account.id) === undefined) return 0;
-      const previous: FolderInfo[] = Folders.cached(account.id);
-      MockData.removeMissingFolderMails(account.id, previous, folders);
-      Folders.setSynced(account.id, folders);
-      ordered.push(...targets.filter((target: GraphFolderTarget): boolean => target.info.key !== Folders.INBOX));
-    }
+    const inbox = new GraphFolderTarget('inbox', FolderInfo.of(Folders.INBOX, Folders.labelOf(Folders.INBOX), 'folder'));
+    const failures: string[] = [];
     let total: number = 0;
-    let failed: number = 0;
-    let firstError: string = '';
-    for (const target of ordered) {
+    try {
+      const count = await MailSync.syncFolder(account, secret, inbox, limit, since, startedAt);
+      if (count === null) return 0;
+      total += count;
+    } catch (error) {
+      failures.push(inbox.info.label + '：' + ((error as Error)?.message || '连接 Outlook 失败'));
+    }
+
+    if (notifyUi) {
+      MailEvents.notify();
       try {
-        const mails: MailItem[] = await GraphMailService.fetchFolder(account.id, secret, target, limit, since);
-        const newUnread = await AccountStore.replaceFolderCache(account.id, target.info.key, mails, startedAt);
-        if (newUnread === null) break;
-        if (MockData.findAccountById(account.id) === undefined) break;
-        MockData.replaceFolderMails(account.id, target.info.key, mails, startedAt);
-        total += mails.length;
-        if (target.info.key === Folders.INBOX) {
-          let unread: number = 0;
-          for (const mail of mails) {
-            if (mail.isRead) continue;
-            unread++;
+        const targets: GraphFolderTarget[] = await GraphMailService.fetchFolders(secret);
+        const folders: FolderInfo[] = targets.map((target: GraphFolderTarget): FolderInfo => target.info);
+        if (!folders.some((folder: FolderInfo): boolean => folder.key === Folders.INBOX)) folders.unshift(inbox.info);
+        if (!await AccountStore.saveFolderList(account.id, folders)) return total;
+        if (MockData.findAccountById(account.id) === undefined) return total;
+        MockData.removeMissingFolderMails(account.id, Folders.cached(account.id), folders);
+        Folders.setSynced(account.id, folders);
+        for (const target of targets) {
+          if (target.info.key === Folders.INBOX) continue;
+          try {
+            const count = await MailSync.syncFolder(account, secret, target, limit, since, startedAt);
+            if (count === null) break;
+            total += count;
+          } catch (error) {
+            failures.push(target.info.label + '：' + ((error as Error)?.message || '连接 Outlook 失败'));
           }
-          account.unreadCount = unread;
-          if (SettingsStore.notifyEnabled && account.notifyEnabled && !MailSync.inDoNotDisturb()) {
-            await NotificationService.publishNewMail(account, newUnread);
-          }
-          if (notifyUi && ordered.length > 1) MailEvents.notify();
         }
       } catch (error) {
-        failed++;
-        const detail = (error as Error)?.message || '连接 Outlook 失败';
-        if (firstError.length === 0) firstError = target.info.label + '：' + detail;
-        console.info('PureMail folder sync failed: ' + detail);
+        failures.push('邮箱目录：' + ((error as Error)?.message || '连接 Outlook 失败'));
+      }
+      MailEvents.notify();
+    }
+    if (failures.length > 0) {
+      MailSync.lastError = `有 ${failures.length} 项未能同步，${failures[0]}`;
+      console.info('PureMail folder sync failed: ' + failures.join('；'));
+    }
+    return total;
+  }
+
+  private static async syncFolder(account: MailAccount, token: string, target: GraphFolderTarget, limit: number,
+    since: string, startedAt: number): Promise<number | null> {
+    const mails: MailItem[] = await GraphMailService.fetchFolder(account.id, token, target, limit, since);
+    const folder: string = target.info.key;
+    const newUnread = await AccountStore.replaceFolderCache(account.id, folder, mails, startedAt);
+    const current = MockData.findAccountById(account.id);
+    if (newUnread === null || current === undefined) return null;
+    MockData.replaceFolderMails(account.id, folder, mails, startedAt);
+    if (folder === Folders.INBOX) {
+      current.unreadCount = mails.filter((mail: MailItem): boolean => !mail.isRead).length;
+      if (SettingsStore.notifyEnabled && current.notifyEnabled && !MailSync.inDoNotDisturb()) {
+        await NotificationService.publishNewMail(current, newUnread);
       }
     }
-    if (failed > 0) {
-      MailSync.lastError = '有 ' + failed + ' 个文件夹未能同步，' + firstError;
-    }
-    // Publish once per account instead of once per folder: each publish rebuilds
-    // the home header, and a per-folder burst makes the segment control flash.
-    if (notifyUi) MailEvents.notify();
-    return total;
+    return mails.length;
   }
 
   private static loadProfilePhoto(account: MailAccount, accessToken: string): void {

@@ -17,7 +17,7 @@ struct About {
   aboutToAppear(): void {
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
-      this.versionText = info.versionName === '2.0.0.1' ? '2.0.0 SP1' : info.versionName;
+      this.versionText = info.versionName === '2.0.0.2' ? '2.0.0 SP2' : info.versionName;
     } catch (error) {
       console.info(`PureMail version lookup failed: ${error}`);
     }

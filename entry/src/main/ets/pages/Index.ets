@@ -11,7 +11,6 @@ import { AuthType, FolderInfo, Folders, MailAccount, MockData } from '../model/M
 import { MailDetailParams } from '../common/RouteParams';
 import { AccountStore } from '../common/AccountStore';
 import { MailSync } from '../common/mail/MailSync';
-import { LegalDocumentView } from '../components/LegalDocumentView';
 
 @Entry
 @Component
@@ -33,14 +32,11 @@ struct Index {
   @State syncing: boolean = false;
   private manualSyncPending: boolean = false;
   @State storeReady: boolean = false;
-  @State showWelcome: boolean = false;
+  @State private termsAccepted: boolean = false;
   @State private agreementChecked: boolean = false;
-  @State private welcomeDocument: string = '';
   @State showSettings: boolean = false;
   @State private viewportWidth: number = 0;
-  @State private viewportHeight: number = 0;
   @State showSettingsDetail: boolean = false;
-  private connectAfterWelcome: boolean = false;
   @State storeError: string = '';
   @State hasMicrosoftAccount: boolean = false;
   @State activeAccountId: string = '';
@@ -172,6 +168,7 @@ struct Index {
       MockData.clearDemoData();
       this.syncAccountSession();
       this.resetInboxState();
+      this.termsAccepted = SettingsStore.welcomeAccepted;
       this.storeReady = true;
       if (this.hasMicrosoftAccount) {
         this.syncing = true;
@@ -380,157 +377,52 @@ struct Index {
     .backgroundColor($r('app.color.page_bg'))
   }
 
-  private onWelcomeClosed(): void {
-    this.agreementChecked = false;
-    this.welcomeDocument = '';
-    if (this.connectAfterWelcome) {
-      this.connectAfterWelcome = false;
-      this.pageInfos.pushPathByName('AddAccount', null);
-    }
-  }
-
   private requestFirstConnection(): void {
-    if (SettingsStore.welcomeAccepted) {
-      this.pageInfos.pushPathByName('AddAccount', null);
-    } else {
-      this.showWelcome = true;
+    if (!this.termsAccepted) {
+      if (!this.agreementChecked) return;
+      if (!SettingsStore.acceptWelcome()) {
+        this.getUIContext().getPromptAction().showToast({ message: '无法保存同意状态，请重试' });
+        return;
+      }
+      this.termsAccepted = true;
     }
-  }
-
-  private continueFromWelcome(): void {
-    if (!this.agreementChecked || this.connectAfterWelcome) return;
-    if (!SettingsStore.acceptWelcome()) {
-      this.getUIContext().getPromptAction().showToast({ message: '无法保存同意状态，请重试' });
-      return;
-    }
-    this.connectAfterWelcome = true;
-    this.showWelcome = false;
+    this.pageInfos.pushPathByName('AddAccount', null);
   }
 
   @Builder
-  private agreementRow() {
+  private loginAgreement() {
     Row({ space: 8 }) {
-      Checkbox({ name: 'welcomeAgreement' })
-        .width(22)
-        .height(22)
-        .select(this.agreementChecked)
-        .selectedColor(this.accentColor)
-        .accessibilityText('我已阅读并同意隐私政策及使用条款')
-        .onChange((checked: boolean): void => { this.agreementChecked = checked; })
-
+      if (!this.termsAccepted) {
+        Checkbox({ name: 'loginTerms' })
+          .width(22)
+          .height(22)
+          .select(this.agreementChecked)
+          .selectedColor(this.accentColor)
+          .accessibilityText('我已阅读并同意使用条款')
+          .onChange((checked: boolean): void => { this.agreementChecked = checked; })
+      }
       Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-        Text('我已阅读并同意')
-          .fontSize(13)
-          .fontColor($r('app.color.text_sec'))
-          .onClick((): void => { this.agreementChecked = !this.agreementChecked; })
-        Text('《隐私政策》')
-          .fontSize(13)
-          .fontColor(this.accentColor)
-          .decoration({ type: TextDecorationType.Underline })
-          .onClick((): void => { this.welcomeDocument = 'privacy'; })
-        Text('及')
-          .fontSize(13)
-          .fontColor($r('app.color.text_sec'))
+        if (!this.termsAccepted) {
+          Text('我已阅读并同意')
+            .fontSize(13)
+            .fontColor($r('app.color.text_sec'))
+            .onClick((): void => { this.agreementChecked = !this.agreementChecked; })
+        }
         Text('《使用条款》')
           .fontSize(13)
           .fontColor(this.accentColor)
           .decoration({ type: TextDecorationType.Underline })
-          .onClick((): void => { this.welcomeDocument = 'terms'; })
+          .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'terms'); })
+        Text('《隐私政策》')
+          .fontSize(13)
+          .fontColor(this.accentColor)
+          .decoration({ type: TextDecorationType.Underline })
+          .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'privacy'); })
       }
       .layoutWeight(1)
     }
     .width('100%')
     .constraintSize({ minHeight: 40 })
-  }
-
-  @Builder
-  private welcomeDocumentContent() {
-    Column() {
-      Row({ space: 8 }) {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.chevron_left'))
-            .fontSize(18)
-            .fontColor([$r('app.color.text_main')])
-        }
-        .width(40)
-        .height(40)
-        .backgroundColor($r('app.color.input_bg'))
-        .accessibilityText('返回欢迎页')
-        .onClick((): void => { this.welcomeDocument = ''; })
-        Text(this.welcomeDocument === 'privacy' ? '隐私政策' : '使用条款')
-          .fontSize(19)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_main'))
-      }
-      .width('100%')
-      .padding({ left: 16, right: 52, top: 12, bottom: 8 })
-
-      LegalDocumentView({
-        isPrivacy: this.welcomeDocument === 'privacy',
-        readerHeight: Math.min(480, Math.max(150, this.viewportHeight * 0.57))
-      })
-    }
-    .width('100%')
-    .padding({ bottom: Math.max(12, SafeArea.bottomVp()) })
-  }
-
-  @Builder
-  private welcomeSheetContent() {
-    if (this.welcomeDocument.length > 0) {
-      this.welcomeDocumentContent()
-    } else {
-      this.welcomeContent()
-    }
-  }
-
-  @Builder
-  private welcomeContent() {
-    Column({ space: 16 }) {
-      Image($r('app.media.puremail_mark'))
-        .width(this.isWideViewport(this.viewportWidth) ? 88 : 78)
-        .height(this.isWideViewport(this.viewportWidth) ? 88 : 78)
-        .objectFit(ImageFit.Contain)
-        .accessibilityLevel('no')
-
-      Text('欢迎使用 PureMail')
-        .fontSize(this.isWideViewport(this.viewportWidth) ? 28 : 25)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_main'))
-        .textAlign(TextAlign.Center)
-
-      Text('连接 Outlook.com 或 Microsoft 365 邮箱，同步邮件和子目录。')
-        .fontSize(14)
-        .lineHeight(21)
-        .fontColor($r('app.color.text_sec'))
-        .textAlign(TextAlign.Center)
-
-      this.agreementRow()
-
-      Button('连接邮箱')
-        .width('100%')
-        .constraintSize({ minHeight: 50 })
-        .borderRadius(16)
-        .buttonStyle(ButtonStyleMode.EMPHASIZED)
-        .backgroundColor(this.accentColor)
-        .fontColor(AccentColors.foreground(this.accentColor))
-        .enabled(this.agreementChecked)
-        .onClick((): void => { this.continueFromWelcome(); })
-
-      Button('稍后再说')
-        .width('100%')
-        .constraintSize({ minHeight: 44 })
-        .buttonStyle(ButtonStyleMode.TEXTUAL)
-        .fontColor($r('app.color.text_sec'))
-        .onClick((): void => { this.showWelcome = false; })
-    }
-    .width('100%')
-    .constraintSize({ maxWidth: this.isWideViewport(this.viewportWidth) ? 560 : 460 })
-    .padding({
-      left: this.isWideViewport(this.viewportWidth) ? 40 : 24,
-      right: this.isWideViewport(this.viewportWidth) ? 40 : 24,
-      top: this.isWideViewport(this.viewportWidth) ? 28 : 8,
-      bottom: this.isWideViewport(this.viewportWidth) ? 22 : Math.max(16, SafeArea.bottomVp())
-    })
   }
 
   @Builder
@@ -577,6 +469,7 @@ struct Index {
           if (!this.storeReady) {
             LoadingProgress().width(24).height(24).color(this.accentColor)
           } else {
+            this.loginAgreement()
             Button('连接 Microsoft 邮箱')
               .width('100%')
               .height(54)
@@ -584,6 +477,7 @@ struct Index {
               .buttonStyle(ButtonStyleMode.EMPHASIZED)
               .backgroundColor(this.accentColor)
               .fontColor(AccentColors.foreground(this.accentColor))
+              .enabled(this.termsAccepted || this.agreementChecked)
               .onClick((): void => { this.requestFirstConnection(); })
           }
           if (this.storeError.length > 0) {
@@ -610,26 +504,6 @@ struct Index {
     .height('100%')
     .scrollBar(BarState.Off)
     .backgroundColor($r('app.color.page_bg'))
-    .onAppear((): void => {
-      if (!SettingsStore.welcomeAccepted) this.showWelcome = true;
-    })
-    .bindSheet($$this.showWelcome, this.welcomeSheetContent(), {
-      height: SheetSize.FIT_CONTENT,
-      preferType: SheetType.BOTTOM,
-      width: this.isWideViewport(this.viewportWidth) ? Math.min(640, (this.viewportWidth || 688) - 48) : undefined,
-      dragBar: true,
-      showClose: true,
-      maskColor: '#520E1524',
-      backgroundColor: $r('app.color.card_bg'),
-      onWillDismiss: (action: DismissSheetAction): void => {
-        if (this.welcomeDocument.length > 0) {
-          this.welcomeDocument = '';
-        } else {
-          action.dismiss();
-        }
-      },
-      onDisappear: (): void => { this.onWelcomeClosed(); }
-    })
   }
 
   private isWideViewport(width: number): boolean {
@@ -906,8 +780,6 @@ struct Index {
     .onAreaChange((_oldArea: Area, area: Area): void => {
       const width: number = Number(area.width);
       if (Number.isFinite(width) && width > 0) this.viewportWidth = width;
-      const height: number = Number(area.height);
-      if (Number.isFinite(height) && height > 0) this.viewportHeight = height;
     })
     .backgroundColor(Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

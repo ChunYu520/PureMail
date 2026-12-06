@@ -63,6 +63,9 @@ export class SettingsStore {
       AppStorage.setOrCreate('puremail_mail_insights_enabled', SettingsStore.mailInsightsEnabled);
     }
     SettingsStore.loadSyncPreferences(p);
+    if (initializeUiState) {
+      AppStorage.setOrCreate('puremail_notify_enabled', SettingsStore.notifyEnabled);
+    }
     SettingsStore.defaultSignatureId = p.getSync('defaultSignatureId', '') as string;
     SettingsStore.signatures = SettingsStore.loadSignatures(p);
     if (initializeUiState) {
@@ -184,6 +187,7 @@ export class SettingsStore {
     SettingsStore.prefs?.putSync('notifyEnabled', enabled);
     SettingsStore.prefs?.flushSync();
     SettingsStore.notifyEnabled = enabled;
+    AppStorage.setOrCreate('puremail_notify_enabled', enabled);
   }
 
   static setMailInsightsEnabled(enabled: boolean): void {

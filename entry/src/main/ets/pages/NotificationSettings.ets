@@ -17,8 +17,9 @@ export function NotificationSettingsBuilder() {
 struct NotificationSettings {
   @StorageProp('puremail_accent_color') accentColor: string = '#2B5CE6';
   @StorageProp('puremail_mail_version') @Watch('reloadAccounts') mailVersion: number = 0;
+  @StorageProp('puremail_notify_enabled') notifyOn: boolean = false;
+  @StorageProp('puremail_foreground_tick') @Watch('refreshPermission') foregroundTick: number = 0;
   @Consume('pageInfos') pageInfos: NavPathStack;
-  @State notifyOn: boolean = true;
   @State systemPermission: boolean = false;
   @State checkingPermission: boolean = false;
   @State dndOn: boolean = false;
@@ -28,7 +29,6 @@ struct NotificationSettings {
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
-    this.notifyOn = SettingsStore.notifyEnabled;
     this.dndOn = SettingsStore.dndEnabled;
     this.dndStart = SettingsStore.dndStart;
     this.dndEnd = SettingsStore.dndEnd;
@@ -147,7 +147,6 @@ struct NotificationSettings {
               .selectedColor(this.accentColor)
               .onChange((on: boolean) => {
                 SettingsStore.setNotifyEnabled(on);
-                this.notifyOn = on;
                 if (on) this.updatePermission(false);
               })
           }

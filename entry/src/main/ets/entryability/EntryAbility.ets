@@ -12,6 +12,8 @@ import { MailSync } from '../common/mail/MailSync';
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
+  private inForeground: boolean = false;
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     // Clear demo data before any async initialization so a slow or failing DB
@@ -36,6 +38,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    this.inForeground = false;
+    MailSync.stopForegroundPolling();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }
 
@@ -80,13 +84,14 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    this.inForeground = true;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
     AppStorage.set('puremail_foreground_tick', Date.now());
     AppStorage.set('puremail_current_folder', 'inbox');
     Promise.all([SettingsStore.init(this.context), AccountStore.init(this.context)]).then((): void => {
       MockData.clearDemoData();
       MailSync.configureBackgroundSync();
-      MailSync.startForegroundPolling();
+      if (this.inForeground) MailSync.startForegroundPolling();
     }).catch((error: Error): void => {
       hilog.error(DOMAIN, 'testTag', 'Foreground sync setup failed: %{public}s', error.message);
     });
@@ -101,6 +106,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    this.inForeground = false;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
     MailSync.stopForegroundPolling();
   }
