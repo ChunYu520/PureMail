@@ -2,7 +2,10 @@
 export class PanelRoute {
   close: () => void;
 
-  constructor(close: () => void) {
+  dismiss: () => void;
+
+  constructor(close: () => void, dismiss: () => void) {
+    this.dismiss = dismiss;
     this.close = close;
   }
 }

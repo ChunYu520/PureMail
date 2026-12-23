@@ -1,3 +1,4 @@
+import { GlassMaterial } from '../common/GlassMaterial';
 import { webview } from '@kit.ArkWeb';
 import { OAuthUrl } from '../common/oauth/OAuthUrl';
 
@@ -134,6 +135,7 @@ export struct OAuthWebLogin {
               .fontSize(12)
               .fontColor($r('app.color.text_sec'))
             Button('重新加载')
+              .systemMaterial(GlassMaterial.button())
               .buttonStyle(ButtonStyleMode.NORMAL)
               .controlSize(ControlSize.NORMAL)
               .onClick(() => {

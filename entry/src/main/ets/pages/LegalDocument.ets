@@ -1,3 +1,5 @@
+import { GlassMaterial } from '../common/GlassMaterial';
+import { settingsMenu } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
 import { LegalDocumentView } from '../components/LegalDocumentView';
 import { NavigationBack } from '../common/NavigationBack';
@@ -28,7 +30,9 @@ struct LegalDocument {
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
+      style: GlassMaterial.titleBar(false),
       content: {
+        menu: settingsMenu(this.pageInfos),
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',

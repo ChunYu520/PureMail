@@ -1,7 +1,6 @@
-import { AccentColors } from '../common/AccentColors';
-import { uiMaterial } from '@kit.ArkUI';
-import { SafeArea } from '../common/SafeArea';
 import { GlassMaterial } from '../common/GlassMaterial';
+import { AccentColors } from '../common/AccentColors';
+import { SafeArea } from '../common/SafeArea';
 import { AiInsight, MailAi } from '../common/MailAi';
 import { FolderInfo, Folders, MailAccount, MailItem, MockData } from '../model/MailModels';
 import { MailCard } from './MailCard';
@@ -16,10 +15,12 @@ export struct MailListPanel {
   @StorageProp('puremail_accent_color') accentColor: string = '#2B5CE6';
   @StorageProp('puremail_mail_insights_enabled') @Watch('onInsightsChanged') insightsEnabled: boolean = false;
   @Prop @Watch('onFolderChange') currentFolder: string = 'inbox';
-  @Prop accountId: string = '';
+  @Prop @Watch('onFolderChange') accountId: string = '';
   @Prop @Watch('onTick') refreshTick: number = 0;
+  @Prop @Watch('onInboxLaunch') inboxLaunchTick: number = 0;
   @Prop @Watch('onSearchTick') searchTick: number = 0;
-  @Prop onlyUnread: boolean = false;
+  onClearUnread: () => void = (): void => {};
+  @Prop @Watch('onFolderChange') onlyUnread: boolean = false;
   @Prop syncError: string = '';
   @Prop syncing: boolean = false;
   onRetrySync: () => void = (): void => {
@@ -28,6 +29,8 @@ export struct MailListPanel {
   };
   @Prop @Watch('onSegmentChanged') segment: number = 0;
   @State items: MailItem[] = [];
+  @State pulling: boolean = false;
+  onPullRefresh: () => Promise<void> = async (): Promise<void> => {};
   @State fabShrink: boolean = false;
   @State searchMode: boolean = false;
   @State searchQuery: string = '';
@@ -43,19 +46,24 @@ export struct MailListPanel {
   onAddAccount: () => void = (): void => {};
   listScroller: Scroller = new Scroller();
   private lastFirst: number = -1;
-  private matOn: boolean = false;
   private aiSourceKey: string = '';
   private aiRun: number = 0;
 
   aboutToAppear(): void {
-    this.matOn = GlassMaterial.supported();
-    console.info(`PureMail immersiveMat supported=${this.matOn} level=${uiMaterial.getGlobalMaterialLevel()}`);
     this.reload();
   }
 
   aboutToDisappear(): void {
     this.aiRun++;
     this.aiSourceKey = '';
+  }
+
+  private async refreshFromTop(): Promise<void> {
+    try {
+      await this.onPullRefresh();
+    } finally {
+      this.pulling = false;
+    }
   }
 
   private onInsightsChanged(): void {
@@ -74,18 +82,6 @@ export struct MailListPanel {
 
   private onSegmentChanged(propName: string): void {
     this.reload();
-  }
-
-  private mat(): uiMaterial.Material | undefined {
-    return this.matOn ? GlassMaterial.button() : undefined;
-  }
-
-  private headerHeight(): number {
-    let h: number = 8;
-    if (this.searchMode) {
-      h += 46;
-    }
-    return h;
   }
 
   private reload(): void {
@@ -144,7 +140,7 @@ export struct MailListPanel {
   }
 
   private toggleSearch(): void {
-    animateTo({ curve: Curve.Friction, duration: 220 }, () => {
+    this.getUIContext().animateTo({ curve: Curve.Friction, duration: 220 }, () => {
       this.searchMode = !this.searchMode;
       if (!this.searchMode) {
         this.searchQuery = '';
@@ -153,28 +149,62 @@ export struct MailListPanel {
     });
   }
 
+  private onInboxLaunch(): void {
+    this.searchMode = false;
+    this.searchQuery = '';
+    this.showMovePicker = false;
+    this.reload();
+  }
+
   private onSearchTick(propName: string): void {
     this.toggleSearch();
   }
 
-  private archiveMail(m: MailItem): void {
-    m.folder = 'archive';
-    MailActions.archive(MockData.findAccountById(m.accountId), m);
-    this.getUIContext().getPromptAction().showToast({ message: '已归档' });
-    this.reload();
+  private pendingActions: Set<string> = new Set<string>();
+
+  private async runAction(m: MailItem, action: string, work: () => Promise<boolean>): Promise<void> {
+    const id = m.id;
+    if (this.pendingActions.has(id)) return;
+    this.pendingActions.add(id);
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      const saved = await work();
+      this.reload();
+      if (!saved) prompt.showToast({ message: '本机缓存更新失败，请重新同步' });
+      else if (action === '归档' || action === '删除' || action === '彻底删除') {
+        prompt.showToast({ message: action === '删除' ? '已移入已删除邮件' : '已' + action });
+      }
+    } catch (_) {
+      prompt.showToast({ message: action + '失败，请刷新后重试' });
+    } finally {
+      this.pendingActions.delete(id);
+    }
   }
 
-  private deleteMail(m: MailItem): void {
-    const permanent: boolean = MockData.trashMail(m.id);
-    MailActions.delete(MockData.findAccountById(m.accountId), m, permanent);
-    this.getUIContext().getPromptAction().showToast({ message: permanent ? '已彻底删除' : '已移入已删除邮件' });
-    this.reload();
+  private archiveMail(m: MailItem): void {
+    if (m.folder === Folders.ARCHIVE) return;
+    this.runAction(m, '归档', () => MailActions.fileMail(m, Folders.ARCHIVE));
+  }
+
+  private deleteMail(m: MailItem, confirmed: boolean = false): void {
+    if (m.folder === 'trash' && !confirmed) {
+      this.getUIContext().showAlertDialog({
+        title: '彻底删除这封邮件？',
+        message: '删除后无法恢复。',
+        primaryButton: { value: '取消', action: (): void => {} },
+        secondaryButton: {
+          value: '彻底删除', fontColor: $r('app.color.danger'),
+          action: (): void => { this.deleteMail(m, true); }
+        }
+      });
+      return;
+    }
+    this.runAction(m, confirmed ? '彻底删除' : '删除', () => MailActions.fileMail(m, Folders.TRASH, confirmed));
   }
 
   private toggleUnread(m: MailItem): void {
-    m.isRead = !m.isRead;
-    MailActions.markRead(MockData.findAccountById(m.accountId), m, m.isRead);
-    this.reload();
+    const read = !m.isRead;
+    this.runAction(m, read ? '标为已读' : '标为未读', () => MailActions.setFlag(m, 'read', read));
   }
 
   private openMovePicker(mail: MailItem): void {
@@ -259,6 +289,7 @@ export struct MailListPanel {
       .layoutWeight(1)
       .padding({ left: 14, right: 14, bottom: SafeArea.bottomVp() + 8 })
       .scrollBar(BarState.Off)
+      .chainAnimation(true)
       .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
@@ -267,119 +298,6 @@ export struct MailListPanel {
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      List({ space: 8, scroller: this.listScroller }) {
-        ListItem() {
-          Column()
-            .height(this.headerHeight() + 4)
-        }
-
-        if (this.insightsEnabled && this.currentFolder === 'inbox' && this.segment === 0 && !this.searchMode &&
-          this.items.length > 0) {
-          ListItem() {
-            AiInsightCard({
-              summary: this.insight.summary,
-              todos: this.insight.todos,
-              aiMode: this.aiMode,
-              onOpen: (id: string): void => {
-                this.onOpenMail(id);
-              }
-            })
-          }
-        }
-        ForEach(this.items, (m: MailItem) => {
-          ListItem() {
-            MailCard({ mail: m, onOpen: (id: string): void => {
-              this.onOpenMail(id);
-            } })
-          }
-          .swipeAction({
-            end: { builder: (): void => {
-              this.swipeEnd(m);
-            } },
-            start: { builder: (): void => {
-              this.swipeStart(m);
-            } },
-            edgeEffect: SwipeEdgeEffect.Spring
-          })
-        }, (m: MailItem) => `${m.id}-${m.isRead ? 1 : 0}-${m.isStarred ? 1 : 0}`)
-        if (this.items.length === 0) {
-          ListItem() {
-            Column({ space: 10 }) {
-              SymbolGlyph($r('sys.symbol.envelope'))
-                .fontSize(36)
-                .fontColor([$r('app.color.text_weak')])
-              Text(this.searchQuery.length > 0 ? '没有匹配的邮件' :
-                (MockData.accounts.length === 0 ? '还没有邮箱账户' :
-                  (this.syncing ? '正在同步邮件…' :
-                    (this.currentFolder === 'inbox' ?
-                      (this.segment === 0 ? '重点收件箱暂无邮件' : '其他邮件暂无内容') : '还没有同步到邮件'))))
-                .fontSize(13)
-                .fontColor($r('app.color.text_sec'))
-              if (MockData.accounts.length > 0 && this.items.length === 0 && this.syncError.length > 0) {
-                Text(`同步失败：${this.syncError}`)
-                  .fontSize(11)
-                  .fontColor($r('app.color.text_sec'))
-                  .textAlign(TextAlign.Center)
-                  .maxLines(3)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .padding({ left: 40, right: 40 })
-                Button('重试同步')
-                  .fontSize(13)
-                  .height(34)
-                  .backgroundColor(this.accentColor)
-                  .fontColor(AccentColors.foreground(this.accentColor))
-                  .onClick((): void => {
-                    this.onRetrySync();
-                  })
-                if (this.syncError.indexOf('登录') >= 0 || this.syncError.indexOf('授权') >= 0 ||
-                  this.syncError.indexOf('凭证') >= 0) {
-                  Button('重新登录')
-                    .fontSize(13)
-                    .height(34)
-                    .backgroundColor($r('app.color.input_bg'))
-                    .fontColor(this.accentColor)
-                    .onClick((): void => {
-                      this.onReauth();
-                    })
-                }
-              }
-              if (MockData.accounts.length === 0 && this.searchQuery.length === 0) {
-                Button('添加账户')
-                  .buttonStyle(ButtonStyleMode.EMPHASIZED)
-                  .backgroundColor(this.accentColor)
-                  .fontColor(AccentColors.foreground(this.accentColor))
-                  .controlSize(ControlSize.NORMAL)
-                  .margin({ top: 4 })
-                  .onClick(() => {
-                    this.onAddAccount();
-                  })
-              }
-            }
-            .width('100%')
-            .padding({ top: 20 })
-          }
-        }
-        ListItem() {
-          Column()
-            .height(120 + SafeArea.bottomVp())
-        }
-      }
-      .width('100%')
-      .height('100%')
-      .padding({ left: 12, right: 12 })
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-      .chainAnimation(true)
-      .onScrollIndex((first: number) => {
-        if (this.lastFirst >= 0 && first > this.lastFirst && first > 1) {
-          this.fabShrink = true;
-        } else if (first < this.lastFirst || first <= 1) {
-          this.fabShrink = false;
-        }
-        this.lastFirst = first;
-      }
-      )
-
       Column() {
         if (this.searchMode) {
           Row({ space: 10 }) {
@@ -390,11 +308,13 @@ export struct MailListPanel {
               TextInput({ placeholder: '搜索主题、发件人或正文', text: this.searchQuery })
                 .onChange((v: string) => {
                   this.searchQuery = v;
+                  this.listScroller.scrollToIndex(0);
                   this.reload();
                 })
+                .id('mailSearch')
                 .placeholderColor($r('app.color.text_weak'))
                 .fontColor($r('app.color.text_main'))
-                .fontSize(13)
+                .fontSize(15)
                 .backgroundColor(Color.Transparent)
                 .padding(0)
                 .height(36)
@@ -405,23 +325,211 @@ export struct MailListPanel {
             .borderRadius(19)
             .padding({ left: 14, right: 14 })
             .backgroundColor($r('app.color.input_bg'))
-            .systemMaterial(this.mat())
-            .shadow({ radius: 10, color: '#14000000', offsetY: 2 })
+            .onAppear(() => { this.getUIContext().getFocusController().requestFocus('mailSearch'); })
 
             Text('取消')
-              .fontSize(13)
+              .height(44)
+              .fontSize(15)
               .fontColor(this.accentColor)
               .onClick(() => {
                 this.toggleSearch();
               })
           }
           .width('100%')
-          .height(46)
-          .padding({ left: 14, right: 14 })
+          .padding({ left: 14, right: 14, top: 8, bottom: 4 })
+          .backgroundColor($r('app.color.card_bg'))
         }
-
+        if (this.onlyUnread || this.searchQuery.trim().length > 0) {
+          Row() {
+            Text((this.onlyUnread ? '仅看未读' : '搜索结果') + ' · ' + this.items.length + ' 封')
+              .fontSize(14)
+              .fontColor($r('app.color.text_sec'))
+              .layoutWeight(1)
+            if (this.onlyUnread) {
+              Button('显示全部', { type: ButtonType.Capsule })
+                .systemMaterial(GlassMaterial.button())
+                .buttonStyle(ButtonStyleMode.TEXTUAL)
+                .fontSize(14)
+                .height(44)
+                .onClick(() => { this.onClearUnread(); })
+            }
+          }
+          .padding({ left: 16, right: 8 })
+          .constraintSize({ minHeight: 40 })
+          .width('100%')
+        }
+        Refresh({ refreshing: $$this.pulling }) {
+          List({ scroller: this.listScroller }) {
+            if (this.items.length > 0 && this.syncError.length > 0 && !this.syncing) {
+              ListItem() {
+                Row({ space: 8 }) {
+                  Text('同步未完成，列表可能不是最新的')
+                    .fontSize(14)
+                    .fontColor($r('app.color.text_main'))
+                    .layoutWeight(1)
+                  Button('重试')
+                    .systemMaterial(GlassMaterial.button())
+                    .buttonStyle(ButtonStyleMode.TEXTUAL)
+                    .height(44)
+                    .onClick(() => { this.onRetrySync(); })
+                }
+                .width('100%')
+                .padding({ left: 16, right: 8 })
+                .backgroundColor($r('app.color.input_bg'))
+              }
+            }
+            if (this.insightsEnabled && this.currentFolder === 'inbox' && this.segment === 0 && !this.searchMode &&
+              this.items.length > 0) {
+              ListItem() {
+                AiInsightCard({
+                  highlights: this.insight.highlights,
+                  todos: this.insight.todos,
+                  aiMode: this.aiMode,
+                  onOpen: (id: string): void => {
+                    this.onOpenMail(id);
+                  }
+                })
+              }
+            }
+            ForEach(this.items, (m: MailItem) => {
+              ListItem() {
+                Row() {
+                  MailCard({
+                    mail: m,
+                    showAccount: this.accountId === '' && MockData.accounts.length > 1,
+                    onOpen: (id: string): void => { this.onOpenMail(id); }
+                  })
+                    .layoutWeight(1)
+                  Button({ type: ButtonType.Circle }) {
+                    Row({ space: 3 }) {
+                      Circle().width(4).height(4).fill($r('app.color.text_sec'))
+                      Circle().width(4).height(4).fill($r('app.color.text_sec'))
+                      Circle().width(4).height(4).fill($r('app.color.text_sec'))
+                    }
+                  }
+                  .systemMaterial(GlassMaterial.button())
+                  .width(44)
+                  .height(44)
+                  .backgroundColor(Color.Transparent)
+                  .accessibilityText('更多邮件操作')
+                  .bindMenu([
+                    { value: m.isRead ? '标为未读' : '标为已读', action: () => { this.toggleUnread(m); } },
+                    { value: '移动', action: () => { this.openMovePicker(m); } },
+                    { value: '归档', enabled: m.folder !== 'archive', action: () => { this.archiveMail(m); } },
+                    { value: m.folder === 'trash' ? '彻底删除' : '删除', action: () => { this.deleteMail(m); } }
+                  ], { placement: Placement.BottomRight })
+                }
+                .width('100%')
+              }
+              .swipeAction({
+                end: { builder: (): void => {
+                  this.swipeEnd(m);
+                } },
+                start: { builder: (): void => {
+                  this.swipeStart(m);
+                } },
+                edgeEffect: SwipeEdgeEffect.Spring
+              })
+            }, (m: MailItem) => `${m.accountId}-${m.id}-${m.isRead ? 1 : 0}-${m.isStarred ? 1 : 0}-${m.hasAttachment ? 1 : 0}-${m.category}`)
+            if (this.items.length === 0) {
+              ListItem() {
+                Column({ space: 10 }) {
+                  SymbolGlyph($r('sys.symbol.envelope'))
+                    .fontSize(36)
+                    .fontColor([$r('app.color.text_weak')])
+                  Text(this.searchQuery.trim().length > 0 ? '没有匹配的邮件' :
+                    this.onlyUnread && !this.syncing ? '当前列表没有未读邮件' :
+                    (MockData.accounts.length === 0 ? '还没有邮箱账户' :
+                      (this.syncing ? '正在同步邮件…' :
+                        (this.currentFolder === 'inbox' ?
+                          (this.segment === 0 ? '重点收件箱暂无邮件' : '其他邮件暂无内容') : '还没有同步到邮件'))))
+                    .fontSize(13)
+                    .fontColor($r('app.color.text_sec'))
+                  if (this.searchQuery.trim().length > 0) {
+                    Button('清除搜索')
+                      .systemMaterial(GlassMaterial.button())
+                      .buttonStyle(ButtonStyleMode.TEXTUAL)
+                      .height(44)
+                      .onClick(() => {
+                        this.searchQuery = '';
+                        this.reload();
+                      })
+                  }
+                  if (MockData.accounts.length > 0 && !this.syncing && this.syncError.length > 0) {
+                    Text(`同步失败：${this.syncError}`)
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_sec'))
+                      .textAlign(TextAlign.Center)
+                      .maxLines(3)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .padding({ left: 40, right: 40 })
+                    Button('重试同步')
+                      .systemMaterial(GlassMaterial.button())
+                      .fontSize(13)
+                      .height(44)
+                      .backgroundColor(this.accentColor)
+                      .fontColor(AccentColors.foreground(this.accentColor))
+                      .onClick((): void => {
+                        this.onRetrySync();
+                      })
+                    if (this.syncError.indexOf('登录') >= 0 || this.syncError.indexOf('授权') >= 0 ||
+                      this.syncError.indexOf('凭证') >= 0) {
+                      Button('重新登录')
+                        .systemMaterial(GlassMaterial.button())
+                        .fontSize(13)
+                        .height(44)
+                        .backgroundColor($r('app.color.input_bg'))
+                        .fontColor(this.accentColor)
+                        .onClick((): void => {
+                          this.onReauth();
+                        })
+                    }
+                  }
+                  if (MockData.accounts.length === 0 && this.searchQuery.length === 0) {
+                    Button('添加账户')
+                      .systemMaterial(GlassMaterial.button())
+                      .buttonStyle(ButtonStyleMode.EMPHASIZED)
+                      .backgroundColor(this.accentColor)
+                      .fontColor(AccentColors.foreground(this.accentColor))
+                      .controlSize(ControlSize.NORMAL)
+                      .margin({ top: 4 })
+                      .onClick(() => {
+                        this.onAddAccount();
+                      })
+                  }
+                }
+                .width('100%')
+                .padding({ top: 20 })
+              }
+            }
+            ListItem() {
+              Column()
+                .height(120 + SafeArea.bottomVp())
+            }
+          }
+          .width('100%')
+          .height('100%')
+          .divider({ strokeWidth: 1, color: $r('app.color.divider_color'), startMargin: 68, endMargin: 16 })
+          .scrollBar(BarState.Off)
+          .chainAnimation(true)
+          .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+          .onScrollIndex((first: number) => {
+            if (this.lastFirst >= 0 && first > this.lastFirst && first > 1) {
+              this.fabShrink = true;
+            } else if (first < this.lastFirst || first <= 1) {
+              this.fabShrink = false;
+            }
+            this.lastFirst = first;
+          })
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .onRefreshing(() => { this.refreshFromTop(); })
       }
       .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.card_bg'))
+
       Stack({ alignContent: Alignment.Center }) {
         SymbolGlyph($r('sys.symbol.square_and_pencil'))
           .fontSize(22)
@@ -432,15 +540,14 @@ export struct MailListPanel {
       .borderRadius(28)
       .backgroundColor(this.accentColor)
       .shadow({ radius: 16, color: AccentColors.tint(this.accentColor, '33'), offsetY: 6 })
-      .scale({ x: this.fabShrink ? 0 : 1, y: this.fabShrink ? 0 : 1 })
-      .opacity(this.fabShrink ? 0 : 1)
+      .scale({ x: this.fabShrink ? 0.86 : 1, y: this.fabShrink ? 0.86 : 1 })
+      .systemMaterial(GlassMaterial.button())
+      .accessibilityText('写邮件')
       .animation({ curve: Curve.Friction, duration: 200 })
       .position({ x: '100%', y: '100%' })
       .markAnchor({ x: 76, y: 80 + SafeArea.bottomVp() })
       .onClick(() => {
-        if (!this.fabShrink) {
-          this.onCompose();
-        }
+        this.onCompose();
       })
     }
     .width('100%')
@@ -480,7 +587,7 @@ export struct MailListPanel {
           SymbolGlyph($r('sys.symbol.trash'))
             .fontSize(20)
             .fontColor([Color.White])
-          Text('删除')
+          Text(m.folder === 'trash' ? '彻底删除' : '删除')
             .fontSize(10)
             .fontColor(Color.White)
         }

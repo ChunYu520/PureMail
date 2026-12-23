@@ -9,22 +9,34 @@ import { OutgoingMail } from './mail/OutgoingMail';
 export class AccountStore {
   private static store: relationalStore.RdbStore | null = null;
   private static initPromise: Promise<void> | null = null;
+  private static uiCachePromise: Promise<void> | null = null;
 
-  static init(context: common.Context, initializeUiCache: boolean = true): Promise<void> {
-    if (AccountStore.initPromise !== null) {
-      return AccountStore.initPromise;
-    }
-    AccountStore.initPromise = AccountStore.doInit(context, initializeUiCache).catch((error: Object): never => {
-      AccountStore.initPromise = null;
-      if (error instanceof Error) {
-        throw error;
-      }
-      throw new Error(JSON.stringify(error));
-    });
-    return AccountStore.initPromise;
+  static get hasUiCache(): boolean {
+    return AccountStore.uiCachePromise !== null;
   }
 
-  private static async doInit(context: common.Context, initializeUiCache: boolean): Promise<void> {
+  static init(context: common.Context, initializeUiCache: boolean = true): Promise<void> {
+    if (AccountStore.initPromise === null) {
+      AccountStore.initPromise = AccountStore.doInit(context).catch((error: Error): never => {
+        AccountStore.initPromise = null;
+        throw error;
+      });
+    }
+    if (!initializeUiCache) return AccountStore.initPromise;
+    if (AccountStore.uiCachePromise === null) {
+      AccountStore.uiCachePromise = AccountStore.initPromise.then(async (): Promise<void> => {
+        await AccountStore.loadIntoMock();
+        await AccountStore.loadCachedMails();
+        await AccountStore.loadCachedFolders();
+      }).catch((error: Error): never => {
+        AccountStore.uiCachePromise = null;
+        throw error;
+      });
+    }
+    return AccountStore.uiCachePromise;
+  }
+
+  private static async doInit(context: common.Context): Promise<void> {
     const config: relationalStore.StoreConfig = {
       name: 'puremail.db',
       securityLevel: relationalStore.SecurityLevel.S2
@@ -76,11 +88,6 @@ export class AccountStore {
     await db.executeSql('CREATE TABLE IF NOT EXISTS inbox_sync_state (account_id TEXT PRIMARY KEY, latest INTEGER NOT NULL)');
     await db.executeSql('CREATE TABLE IF NOT EXISTS compose_draft (account_id TEXT PRIMARY KEY, contents TEXT NOT NULL)');
     AccountStore.store = db;
-    if (initializeUiCache) {
-      await AccountStore.loadIntoMock();
-      await AccountStore.loadCachedMails();
-      await AccountStore.loadCachedFolders();
-    }
   }
 
   private static async addColumnIfMissing(db: relationalStore.RdbStore, table: string,
@@ -231,10 +238,11 @@ export class AccountStore {
     };
   }
 
-  static async loadCachedMails(): Promise<void> {
+  static async loadCachedMails(inboxOnly: boolean = false): Promise<void> {
     const db: relationalStore.RdbStore | null = AccountStore.store;
     if (db === null) return;
     const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('cached_mail');
+    if (inboxOnly) predicates.equalTo('folder', Folders.INBOX);
     predicates.orderByDesc('date_epoch');
     const rs: relationalStore.ResultSet = await db.query(predicates);
     const mails: MailItem[] = [];
@@ -278,7 +286,7 @@ export class AccountStore {
         visible.push(mails[i]);
       }
     }
-    MockData.mails = visible;
+    if (!inboxOnly || !AccountStore.hasUiCache) MockData.mails = visible;
   }
 
   private static async loadCachedFolders(): Promise<void> {
@@ -737,14 +745,14 @@ export class AccountStore {
   static async setNotifyEnabled(id: string, enabled: boolean): Promise<void> {
     const db: relationalStore.RdbStore | null = AccountStore.store;
     if (db === null) {
-      return;
+      throw new Error('账户存储尚未就绪');
     }
     const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('account');
     predicates.equalTo('id', id);
     const bucket: relationalStore.ValuesBucket = {
       'notify_enabled': enabled ? 1 : 0
     };
-    await db.update(bucket, predicates);
+    if (await db.update(bucket, predicates) !== 1) throw new Error('未找到邮箱账户');
   }
 
   static async setActive(id: string): Promise<void> {

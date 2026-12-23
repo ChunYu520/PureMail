@@ -257,19 +257,6 @@ export class MockData {
     }
   }
 
-  static trashMail(id: string): boolean {
-    const m: MailItem | undefined = MockData.findMailById(id);
-    if (m === undefined) {
-      return false;
-    }
-    if (m.folder === 'trash') {
-      MockData.removeMail(id);
-      return true;
-    }
-    m.folder = 'trash';
-    return false;
-  }
-
   static removeAccount(id: string): void {
     const list = MockData.accounts;
     for (let i = 0; i < list.length; i++) {
@@ -366,18 +353,6 @@ export class MockData {
       return '#0E9F6E';
     }
     return '#8A8F9C';
-  }
-
-  static markAllRead(folder: string, accountId: string = ''): void {
-    const list = MockData.mails;
-    for (let i = 0; i < list.length; i++) {
-      const m: MailItem = list[i];
-      if (accountId.length > 0 && m.accountId !== accountId) continue;
-      const match: boolean = folder === 'starred' ? m.isStarred : m.folder === folder;
-      if (match) {
-        m.isRead = true;
-      }
-    }
   }
 
   static setAccountActive(id: string): void {

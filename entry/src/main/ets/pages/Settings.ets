@@ -1,3 +1,4 @@
+import { SettingsCard, SettingsHeader } from '../components/SettingsCard';
 import { curves } from '@kit.ArkUI';
 import { HdsNavigation } from '@kit.UIDesignKit';
 import { PanelRoute } from '../common/NavigationBack';
@@ -15,7 +16,6 @@ interface SettingItem {
   icon: Resource;
   rightText?: string;
   isToggle: boolean;
-  toggleOn: boolean;
   routeName?: string;
   actionKey?: string;
 }
@@ -28,16 +28,17 @@ interface SettingGroup {
 @Component
 export struct SettingsPanel {
   @StorageProp('puremail_accent_color') accentColor: string = '#2B5CE6';
-  @StorageProp('puremail_notify_enabled') @Watch('rebuild') notifyOn: boolean = false;
+  @StorageProp('puremail_show_home_accounts') showHomeAccounts: boolean = false;
+  @StorageProp('puremail_mail_insights_enabled') insightsEnabled: boolean = false;
+  @StorageProp('puremail_notify_enabled') notifyOn: boolean = false;
   @StorageProp('puremail_foreground_tick') @Watch('refreshNotificationPermission') foregroundTick: number = 0;
   @Prop accountId: string = '';
-  @Prop refreshTick: number = 0;
+  @Prop @Watch('rebuild') refreshTick: number = 0;
   onClose: () => void = (): void => {};
   @Link @Watch('onDetailVisibilityChanged') detailOpen: boolean;
   @State private detailRoute: string = '';
   @State private detailMounted: boolean = false;
   @State private detailExpanded: boolean = false;
-  @State private pressedRow: string = '';
   private sourceX: number = 0;
   private sourceY: number = 0;
   private sourceWidth: number = 0;
@@ -46,7 +47,7 @@ export struct SettingsPanel {
   @State private panelHeight: number = 0;
   private openFrame: number = -1;
   @State groups: SettingGroup[] = [];
-  private notificationPermissionEnabled: boolean | undefined = undefined;
+  @State private notificationPermissionEnabled: boolean | undefined = undefined;
   private requestingNotificationPermission: boolean = false;
 
   aboutToAppear(): void {
@@ -57,50 +58,36 @@ export struct SettingsPanel {
   private async refreshNotificationPermission(): Promise<void> {
     this.notificationPermissionEnabled = await NotificationService.isPermissionEnabled()
       .catch((): undefined => undefined);
-    this.rebuild();
   }
 
   private rebuild(): void {
     const sigCount: number = SettingsStore.signatures.length;
     this.groups = [
       {
-        header: '账户',
+        header: '账户偏好',
         items: [
           {
-            title: '首页显示账户',
-            subtitle: '在首页顶部显示账户切换栏',
+            title: '首页显示账户栏',
             icon: $r('sys.symbol.person_2'),
             isToggle: true,
-            toggleOn: SettingsStore.showHomeAccounts,
             actionKey: 'showHomeAccounts'
           },
           {
-            title: '账户管理',
-            subtitle: `已登录 ${MockData.accounts.length} 个账户`,
-            icon: $r('sys.symbol.person_2'),
-            isToggle: false,
-            toggleOn: false,
-            routeName: 'Accounts'
-          },
-          {
             title: '添加账户',
-            subtitle: 'Microsoft 365 / Outlook.com',
             icon: $r('sys.symbol.plus_circle'),
             isToggle: false,
-            toggleOn: false,
             routeName: 'AddAccount'
           }
         ]
       },
       {
-        header: '邮件',
+        header: '收发邮件',
         items: [
           {
             title: '同步设置',
             icon: $r('sys.symbol.arrow_2_circlepath'),
             rightText: SettingsStore.syncLabel(SettingsStore.syncInterval),
             isToggle: false,
-            toggleOn: false,
             routeName: 'SyncSettings'
           },
           {
@@ -108,24 +95,14 @@ export struct SettingsPanel {
             icon: $r('sys.symbol.doc_plaintext_and_pencil'),
             rightText: sigCount > 0 ? `${sigCount} 个签名` : '未设置',
             isToggle: false,
-            toggleOn: false,
             routeName: 'SignatureSettings'
           },
           {
             title: '邮件重点提取',
-            subtitle: '提取邮件摘要和待办事项',
+            subtitle: '在本机提取摘要和待办事项',
             icon: $r('sys.symbol.doc_plaintext_and_pencil'),
             isToggle: true,
-            toggleOn: SettingsStore.mailInsightsEnabled,
             actionKey: 'mailInsights'
-          },
-          {
-            title: '缓存清理',
-            icon: $r('sys.symbol.trash'),
-            subtitle: '清理邮件与附件缓存，保留账户配置',
-            isToggle: false,
-            toggleOn: false,
-            actionKey: 'clearCache'
           }
         ]
       },
@@ -134,18 +111,15 @@ export struct SettingsPanel {
         items: [
           {
             title: '新邮件通知',
-            subtitle: this.notifyOn && this.notificationPermissionEnabled === false ? '需在系统设置中允许通知' : undefined,
             icon: $r('sys.symbol.bell'),
             isToggle: true,
-            toggleOn: this.notifyOn,
             actionKey: 'notify'
           },
           {
             title: '通知设置',
             icon: $r('sys.symbol.moon'),
-            rightText: SettingsStore.dndEnabled ? SettingsStore.dndRangeText() : '免打扰已关闭',
+            subtitle: SettingsStore.dndEnabled ? '免打扰 ' + SettingsStore.dndRangeText() : '免打扰与分账户提醒',
             isToggle: false,
-            toggleOn: false,
             routeName: 'NotificationSettings'
           }
         ]
@@ -154,30 +128,34 @@ export struct SettingsPanel {
         header: '外观',
         items: [
           {
-            title: '主题',
+            title: '主题与强调色',
             icon: $r('sys.symbol.circle_lefthalf_inset_filled'),
             rightText: SettingsStore.themeLabel(SettingsStore.themeMode),
             isToggle: false,
-            toggleOn: false,
             routeName: 'ThemeSettings'
           }
         ]
       },
       {
-        header: '关于',
+        header: '存储与支持',
         items: [
+          {
+            title: '清理邮件缓存',
+            icon: $r('sys.symbol.trash'),
+            subtitle: '仅清理本机缓存，保留账户',
+            isToggle: false,
+            actionKey: 'clearCache'
+          },
           {
             title: '关于 PureMail',
             icon: $r('sys.symbol.info_circle'),
             isToggle: false,
-            toggleOn: false,
             routeName: 'About'
           },
           {
             title: '帮助中心',
             icon: $r('sys.symbol.text_badge_questionmark'),
             isToggle: false,
-            toggleOn: false,
             actionKey: 'help'
           }
         ]
@@ -186,7 +164,10 @@ export struct SettingsPanel {
   }
 
   private async onNotifyToggle(isOn: boolean): Promise<void> {
-    SettingsStore.setNotifyEnabled(isOn);
+    if (!SettingsStore.setNotifyEnabled(isOn)) {
+      this.getUIContext().getPromptAction().showToast({ message: '通知设置未保存，请重试' });
+      return;
+    }
     if (!isOn || this.requestingNotificationPermission) return;
     this.requestingNotificationPermission = true;
     try {
@@ -228,6 +209,7 @@ export struct SettingsPanel {
 
   private onDetailVisibilityChanged(): void {
     if (this.detailOpen || !this.detailMounted) return;
+    if (this.detailRoute === 'NotificationSettings') this.refreshNotificationPermission();
     if (this.openFrame >= 0) {
       clearTimeout(this.openFrame);
       this.openFrame = -1;
@@ -284,19 +266,6 @@ export struct SettingsPanel {
     if (this.openFrame >= 0) clearTimeout(this.openFrame);
   }
 
-  private updateRowPress(item: SettingItem, event: TouchEvent): void {
-    if (item.routeName === undefined && item.actionKey !== 'help') return;
-    if (event.type === TouchType.Down) {
-      this.getUIContext().animateTo({ duration: 95, curve: Curve.EaseOut }, (): void => {
-        this.pressedRow = item.title;
-      });
-    } else if ((event.type === TouchType.Up || event.type === TouchType.Cancel) && this.pressedRow === item.title) {
-      this.getUIContext().animateTo({ curve: curves.responsiveSpringMotion() }, (): void => {
-        this.pressedRow = '';
-      });
-    }
-  }
-
   private openItem(item: SettingItem): void {
     if (item.actionKey === 'clearCache') {
       this.clearCache();
@@ -318,28 +287,38 @@ export struct SettingsPanel {
 
   @Builder
   private profile(account: MailAccount) {
-    Column({ space: 8 }) {
-      Stack() {
-        AccountAvatar(account, 72)
+    Row({ space: 12 }) {
+      AccountAvatar(account, 48)
+      Column({ space: 4 }) {
+        Text('账户管理 · ' + MockData.accounts.length + ' 个账户')
+          .fontSize(13)
+          .fontColor($r('app.color.text_sec'))
+        Text(account.displayName || account.address)
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_main'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (account.displayName.length > 0 && account.displayName !== account.address) {
+          Text(account.address)
+            .fontSize(14)
+            .fontColor($r('app.color.text_sec'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }
-      .width(76)
-      .height(76)
-      .borderRadius(38)
-      .backgroundColor($r('app.color.card_bg'))
-      Text(account.displayName)
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_main'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(account.address)
-        .fontSize(13)
-        .fontColor($r('app.color.text_sec'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('app.color.text_sec')])
     }
     .width('100%')
-    .padding({ top: 12, bottom: 10 })
+    .padding(16)
+    .backgroundColor($r('app.color.card_bg'))
+    .borderRadius(18)
+    .accessibilityGroup(true)
+    .accessibilityText('管理账户，' + account.displayName + '，' + account.address)
     .id('settings-profile')
     .onClick((): void => { this.showDetail('Accounts', 'settings-profile'); })
   }
@@ -351,78 +330,103 @@ export struct SettingsPanel {
       .fontColor($r('app.color.text_sec'))
       .width('100%')
       .fontWeight(FontWeight.Medium)
-      .padding({ top: 8, bottom: 6, left: 6 })
+      .padding({ top: 16, bottom: 8, left: 4 })
+  }
+
+  private switchValue(item: SettingItem): boolean {
+    if (item.actionKey === 'showHomeAccounts') return this.showHomeAccounts;
+    if (item.actionKey === 'mailInsights') return this.insightsEnabled;
+    return this.notifyOn;
+  }
+
+  private changeToggle(item: SettingItem, enabled: boolean): void {
+    if (enabled === this.switchValue(item)) return;
+    if (item.actionKey === 'showHomeAccounts') {
+      SettingsStore.setShowHomeAccounts(enabled);
+    } else if (item.actionKey === 'notify') {
+      this.onNotifyToggle(enabled);
+    } else if (item.actionKey === 'mailInsights') {
+      SettingsStore.setMailInsightsEnabled(enabled);
+    }
   }
 
   @Builder
   private SettingRow(item: SettingItem) {
-    Row() {
+    Row({ space: 12 }) {
       SymbolGlyph(item.icon)
-        .fontSize(23)
-        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        .fontColor([$r('app.color.text_main')])
-        .width(28)
+        .fontSize(21)
+        .width(24)
+        .fontColor([$r('app.color.text_sec')])
         .accessibilityLevel('no')
-
-      Column({ space: 4 }) {
+      Column({ space: 3 }) {
         Text(item.title)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_main'))
-        if (item.subtitle !== undefined) {
+        if (item.actionKey === 'notify' && this.notifyOn && this.notificationPermissionEnabled === false) {
+          Text('需在系统设置中允许通知')
+            .fontSize(13)
+            .fontColor($r('app.color.text_sec'))
+        } else if (item.subtitle) {
           Text(item.subtitle)
-            .fontSize(12)
+            .fontSize(13)
             .fontColor($r('app.color.text_sec'))
         }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      .margin({ left: 12 })
-
       if (item.isToggle) {
-        Toggle({ type: ToggleType.Switch, isOn: item.toggleOn })
+        Toggle({ type: ToggleType.Switch, isOn: this.switchValue(item) })
           .selectedColor(this.accentColor)
-          .onChange((isOn: boolean) => {
-            if (item.actionKey === 'showHomeAccounts') {
-              SettingsStore.setShowHomeAccounts(isOn);
-              this.rebuild();
-            } else if (item.actionKey === 'notify') {
-              this.onNotifyToggle(isOn);
-            } else if (item.actionKey === 'mailInsights') {
-              SettingsStore.setMailInsightsEnabled(isOn);
-              this.rebuild();
-            }
-          })
-      } else {
-        if (item.rightText !== undefined) {
+          .accessibilityText(item.title)
+          .onChange((enabled: boolean): void => { this.changeToggle(item, enabled); })
+      } else if (item.actionKey !== 'clearCache') {
+        if (item.rightText) {
           Text(item.rightText)
-            .fontSize(13)
+            .fontSize(14)
             .fontColor($r('app.color.text_sec'))
-            .maxLines(1)
-            .margin({ right: 4 })
+            .constraintSize({ maxWidth: '32%' })
+            .textAlign(TextAlign.End)
         }
         SymbolGlyph($r('sys.symbol.chevron_right'))
-          .fontSize(16)
-          .fontColor([$r('app.color.text_sec')])
+          .fontSize(14)
+          .fontColor([$r('app.color.text_weak')])
           .accessibilityLevel('no')
       }
     }
     .width('100%')
-    .constraintSize({ minHeight: 56 })
-    .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-    .backgroundColor($r('app.color.card_bg'))
-    .borderRadius(18)
+    .constraintSize({ minHeight: item.subtitle ? 68 : 56 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
     .id('settings-row-' + item.title)
-    .scale({
-      x: this.pressedRow === item.title ? 0.97 : 1,
-      y: this.pressedRow === item.title ? 0.95 : 1
+    .stateStyles({
+      pressed: { .backgroundColor($r('app.color.input_bg')) },
+      normal: { .backgroundColor($r('app.color.card_bg')) }
     })
-    .onTouch((event: TouchEvent): void => { this.updateRowPress(item, event); })
-    .onClick(() => {
-      if (!item.isToggle) {
+    .onClick((): void => {
+      if (item.isToggle) {
+        this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseInOut }, (): void => {
+          this.changeToggle(item, !this.switchValue(item));
+        });
+      } else {
         this.openItem(item);
       }
     })
+  }
+
+  @Builder
+  private accountHeader() {
+    ForEach(this.activeProfile(this.accountId, this.refreshTick), (account: MailAccount) => {
+      this.profile(account)
+    }, (account: MailAccount) => account.id + account.displayName + account.address +
+      MockData.accounts.length + (account.avatarPixelMap !== null ? 'photo' : 'initial'))
+    if (this.activeProfile(this.accountId, this.refreshTick).length === 0) {
+      SettingsCard({
+        title: '账户管理',
+        icon: $r('sys.symbol.person_2'),
+        onSelect: (): void => { this.showDetail('Accounts', 'settings-profile-fallback'); }
+      })
+      .id('settings-profile-fallback')
+    }
   }
 
   @Builder
@@ -440,55 +444,62 @@ export struct SettingsPanel {
   @Builder
   private settingsList() {
     Column() {
-      Row() {
-        Text('设置')
-          .fontSize(25)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_main'))
-        Blank()
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark'))
-            .fontSize(18)
-            .fontColor([$r('app.color.text_main')])
+      SettingsHeader({ title: '设置', onClose: this.onClose })
+        .constraintSize({ maxWidth: 600 })
+        .margin({ top: 4, bottom: 8 })
+
+      // Keep the identity visible on phones. Let it scroll away in short split windows.
+      if (this.panelHeight >= 560) {
+        Column() {
+          this.accountHeader()
         }
-        .width(42)
-        .height(42)
-        .backgroundColor($r('app.color.card_bg'))
-        .accessibilityText('关闭设置')
-        .onClick((): void => { this.onClose(); })
+        .width('100%')
+        .constraintSize({ maxWidth: 600 })
+        .padding({ left: 20, right: 20, bottom: 4 })
       }
-      .width('100%')
-      .constraintSize({ maxWidth: 600 })
-      .padding({ left: 20, right: 20, top: 16, bottom: 8 })
-
-      List({ space: 10 }) {
-        ForEach(this.activeProfile(this.accountId, this.refreshTick), (account: MailAccount) => {
+      List() {
+        if (this.panelHeight < 560) {
           ListItem() {
-            this.profile(account)
+            Column() {
+              this.accountHeader()
+            }
+            .width('100%')
           }
-        }, (account: MailAccount) => account.id + ':' + (account.avatarPixelMap !== null ? 'photo' : 'initial'))
-
+        }
         ForEach(this.groups, (group: SettingGroup) => {
           ListItem() {
-            this.GroupHeader(group.header)
-          }
-          ForEach(group.items, (item: SettingItem) => {
-            ListItem() {
-              this.SettingRow(item)
+            Column() {
+              this.GroupHeader(group.header)
+              Column() {
+                ForEach(group.items, (item: SettingItem, index: number) => {
+                  if (index > 0) {
+                    Divider()
+                      .color($r('app.color.divider_color'))
+                      .padding({ left: 52, right: 16 })
+                  }
+                  this.SettingRow(item)
+                }, (item: SettingItem) => item.title)
+              }
+              .width('100%')
+              .backgroundColor($r('app.color.card_bg'))
+              .borderRadius(18)
+              .clip(true)
             }
-          }, (item: SettingItem) => `${item.title}:${item.rightText ?? ''}:${item.subtitle ?? ''}:${item.toggleOn}`)
-        }, (group: SettingGroup) => group.header)
-
+            .width('100%')
+          }
+        }, (group: SettingGroup) => group.header + group.items.map((item: SettingItem): string =>
+          `${item.rightText ?? ''}:${item.subtitle ?? ''}`).join('|'))
         ListItem() {
-          Column().height(Math.max(10, SafeArea.bottomVp()))
+          Column().height(SafeArea.bottomVp() + 24)
         }
       }
       .width('100%')
       .constraintSize({ maxWidth: 600 })
       .layoutWeight(1)
       .padding({ left: 20, right: 20 })
-      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .chainAnimation(true)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .clip(true)
       .scrollBar(BarState.Off)
     }
     .width('100%')
@@ -544,31 +555,15 @@ struct SettingsDetail {
         if (operation === NavigationOperation.POP && to === 'navBar') this.onBack();
       }
     });
-    this.pageInfos.pushPathByName(this.route, new PanelRoute(this.onBack), false);
+    this.pageInfos.pushPathByName(this.route, new PanelRoute(this.onBack, this.onClose), false);
   }
 
   build() {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      HdsNavigation(this.pageInfos) {
-        Column()
-      }
-      .mode(NavigationMode.Stack)
-      .hideNavBar(true)
-      .width('100%')
-      .height('100%')
-
-      Button({ type: ButtonType.Circle }) {
-        SymbolGlyph($r('sys.symbol.xmark'))
-          .fontSize(18)
-          .fontColor([$r('app.color.text_main')])
-      }
-      .width(42)
-      .height(42)
-      .backgroundColor($r('app.color.card_bg'))
-      .margin({ top: SafeArea.topVp() + 4, right: 20 })
-      .accessibilityText('关闭设置')
-      .onClick((): void => { this.onClose(); })
+    HdsNavigation(this.pageInfos) {
+      Column()
     }
+    .mode(NavigationMode.Stack)
+    .hideNavBar(true)
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))

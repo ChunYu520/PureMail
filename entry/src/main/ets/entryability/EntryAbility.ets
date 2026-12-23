@@ -1,3 +1,5 @@
+import { NotificationService } from '../common/NotificationService';
+import { AppUpdate } from '../common/AppUpdate';
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
@@ -15,6 +17,7 @@ export default class EntryAbility extends UIAbility {
   private inForeground: boolean = false;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    NotificationService.captureLaunch(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     // Clear demo data before any async initialization so a slow or failing DB
     // never exposes the a1/a2/a3 demo accounts in a release build.
@@ -38,6 +41,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    AppUpdate.foreground = false;
     this.inForeground = false;
     MailSync.stopForegroundPolling();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
@@ -84,10 +88,10 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    AppUpdate.foreground = true;
     this.inForeground = true;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
     AppStorage.set('puremail_foreground_tick', Date.now());
-    AppStorage.set('puremail_current_folder', 'inbox');
     Promise.all([SettingsStore.init(this.context), AccountStore.init(this.context)]).then((): void => {
       MockData.clearDemoData();
       MailSync.configureBackgroundSync();
@@ -98,6 +102,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    NotificationService.captureLaunch(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onNewWant');
     // The ability is a singleton. Launching the desktop icon again can arrive
     // here instead of onCreate, so explicitly start a fresh home session.
@@ -106,6 +111,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    AppUpdate.foreground = false;
     this.inForeground = false;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
     MailSync.stopForegroundPolling();

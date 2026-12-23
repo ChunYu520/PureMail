@@ -1,4 +1,7 @@
-import { HdsNavDestination, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { GlassMaterial } from '../common/GlassMaterial';
+import { SettingsCard, settingsMenu } from '../components/SettingsCard';
+import { AppUpdate } from '../common/AppUpdate';
+import { HdsNavDestination } from '@kit.UIDesignKit';
 import { bundleManager } from '@kit.AbilityKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { SafeArea } from '../common/SafeArea';
@@ -12,14 +15,26 @@ export function AboutBuilder() {
 struct About {
   @Consume('pageInfos') pageInfos: NavPathStack;
   @State versionText: string = '';
+  @State checking: boolean = false;
+  @State updateStatus: string = '通过华为应用市场检查新版本';
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     try {
       const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
-      this.versionText = info.versionName === '2.0.0.2' ? '2.0.0 SP2' : info.versionName;
+      this.versionText = AppUpdate.displayVersion(info.versionName);
     } catch (error) {
       console.info(`PureMail version lookup failed: ${error}`);
+    }
+  }
+
+  private async checkUpdate(): Promise<void> {
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      this.updateStatus = await AppUpdate.check(this.getUIContext(), true, (): boolean => true);
+    } finally {
+      this.checking = false;
     }
   }
 
@@ -55,9 +70,10 @@ struct About {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
           Column({ space: 8 }) {
-            Image($r('app.media.puremail_mark'))
+            Image($r('app.media.puremail_icon'))
               .width(72)
               .height(72)
+              .borderRadius(16)
               .objectFit(ImageFit.Contain)
               .margin({ top: 12 })
               .accessibilityLevel('no')
@@ -73,6 +89,13 @@ struct About {
           .padding(20)
           .backgroundColor($r('app.color.card_bg'))
           .borderRadius(18)
+
+          SettingsCard({
+            title: '检查更新',
+            subtitle: this.checking ? '正在联系应用市场…' : this.updateStatus,
+            icon: $r('sys.symbol.arrow_2_circlepath'),
+            onSelect: (): void => { this.checkUpdate(); }
+          })
 
           Column() {
             ForEach(this.infoRows(), (row: string[]) => {
@@ -119,33 +142,19 @@ struct About {
       }
       .width('100%')
       .height('100%')
+      .align(Alignment.Top)
+      .backgroundColor($r('app.color.page_bg'))
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      .clip(false)
+      .clip(true)
     }
+    .backgroundColor($r('app.color.page_bg'))
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
-      style: {
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
-        },
-        originalStyle: {
-          backgroundStyle: { backgroundColor: $r('app.color.frost_top') }
-        },
-        scrollEffectStyle: {
-          backgroundStyle: {
-            backgroundColor: $r('app.color.frost_bottom'),
-            blurRadius: 36
-          }
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      },
+      style: GlassMaterial.titleBar(),
       content: {
+        menu: settingsMenu(this.pageInfos),
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',

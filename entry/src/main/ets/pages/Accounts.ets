@@ -1,4 +1,6 @@
-import { HdsNavDestination, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { GlassMaterial } from '../common/GlassMaterial';
+import { settingsMenu } from '../components/SettingsCard';
+import { HdsNavDestination } from '@kit.UIDesignKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { AccountsTab } from '../components/AccountsTab';
 
@@ -25,29 +27,13 @@ struct Accounts {
         }
       })
     }
+    .backgroundColor($r('app.color.page_bg'))
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
-      style: {
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
-        },
-        originalStyle: {
-          backgroundStyle: { backgroundColor: $r('app.color.frost_top') }
-        },
-        scrollEffectStyle: {
-          backgroundStyle: {
-            backgroundColor: $r('app.color.frost_bottom'),
-            blurRadius: 36
-          }
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      },
+      style: GlassMaterial.titleBar(),
       content: {
+        menu: settingsMenu(this.pageInfos),
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',

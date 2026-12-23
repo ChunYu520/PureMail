@@ -1,3 +1,4 @@
+import { GlassMaterial } from '../common/GlassMaterial';
 import { AccentColors } from '../common/AccentColors';
 import { MailAccount, MockData } from '../model/MailModels';
 
@@ -60,6 +61,7 @@ export struct AccountSwitcher {
         .width(44)
         .height(44)
         .borderRadius(22)
+        .systemMaterial(GlassMaterial.button())
         .accessibilityText('添加邮箱账户')
         .backgroundColor($r('app.color.input_bg'))
         .shadow({ radius: 10, color: '#14000000', offsetY: 2 })

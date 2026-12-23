@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.yuki.puremail",
     "vendor": "example",
-    "versionCode": 2000003,
-    "versionName": "2.0.0.2",
+    "versionCode": 2010004,
+    "versionName": "2.1.0.3",
     "buildVersion": "1",
     "icon": "$media:puremail_icon",
     "label": "$string:app_name"

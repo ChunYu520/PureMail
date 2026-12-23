@@ -7,7 +7,7 @@ export class AiTodo {
 }
 
 export class AiInsight {
-  summary: string = '';
+  highlights: AiTodo[] = [];
   todos: AiTodo[] = [];
 }
 
@@ -20,12 +20,16 @@ export class MailAi {
     /(今天|明天|后天|本周|下周|周末|周[一二三四五六日天]|\d+\s*月\s*\d+\s*日|\d+\s*天内|today|tomorrow|by\s+(monday|tuesday|wednesday|thursday|friday|\d{1,2})|\d{1,2}[/-]\d{1,2})/i;
   private static readonly MONEY_RE: RegExp = /((\$|€|£|¥)\s*\d+(\.\d+)?|\d+(\.\d+)?\s*(元|USD|EUR|GBP|CNY))/i;
 
+  private static isHeader(text: string): boolean {
+    return /(?:发件人|收件人|发送时间|抄送|主题|\bfrom|\bsent|\bsubject|\bto|\bcc)\s*[:：]/i.test(text);
+  }
+
   private static sentences(body: string): string[] {
     const rough: string[] = body.split(/[。！？!?\.\n；;]+/);
     const result: string[] = [];
     for (let i = 0; i < rough.length; i++) {
       const s: string = rough[i].trim();
-      if (s.length >= 6) {
+      if (s.length >= 6 && !MailAi.isHeader(s)) {
         result.push(s);
       }
     }
@@ -99,7 +103,7 @@ export class MailAi {
 
   private static todoOf(mail: MailItem): AiTodo | undefined {
     if (mail.localAiAnalyzed) {
-      if (mail.localAiTodo.length === 0) return undefined;
+      if (mail.localAiTodo.length === 0 || MailAi.isHeader(mail.localAiTodo)) return undefined;
       const localTodo: AiTodo = new AiTodo();
       localTodo.text = mail.localAiTodo;
       localTodo.mailId = mail.id;
@@ -109,7 +113,7 @@ export class MailAi {
     const sents: string[] = MailAi.sentences(mail.body);
     for (let i = 0; i < sents.length; i++) {
       const s: string = sents[i];
-      if (MailAi.score(s) >= 4 && MailAi.DATE_RE.test(s)) {
+      if (MailAi.DATE_RE.test(s) && MailAi.ACTION_WORDS.some((word: string): boolean => s.toLowerCase().includes(word))) {
         const t: AiTodo = new AiTodo();
         t.text = MailAi.trimTo(s, 30);
         t.mailId = mail.id;
@@ -126,20 +130,15 @@ export class MailAi {
     for (let i = 0; i < mails.length; i++) {
       pool.push(mails[i]);
     }
-    if (pool.length === 0) {
-      result.summary = '当前列表没有邮件，点右下角写一封新邮件吧。';
-      return result;
-    }
     pool.sort((a: MailItem, b: MailItem): number => MailAi.priority(b) - MailAi.priority(a));
-    const picks: MailItem[] = [];
-    for (let i = 0; i < pool.length && picks.length < 3; i++) {
-      picks.push(pool[i]);
+    for (const mail of pool.slice(0, 3)) {
+      const item = new AiTodo();
+      item.mailId = mail.id;
+      item.fromName = mail.fromName || mail.fromAddr;
+      const summary = MailAi.summarize(mail);
+      item.text = summary && !MailAi.isHeader(summary) ? MailAi.trimTo(summary, 80) : mail.subject;
+      result.highlights.push(item);
     }
-    const parts: string[] = [];
-    for (let i = 0; i < picks.length; i++) {
-      parts.push(MailAi.summarize(picks[i]));
-    }
-    result.summary = `有 ${picks.length} 封邮件值得优先处理：${parts.join('；')}。`;
     const todos: AiTodo[] = [];
     for (let i = 0; i < pool.length && todos.length < 3; i++) {
       const t: AiTodo | undefined = MailAi.todoOf(pool[i]);

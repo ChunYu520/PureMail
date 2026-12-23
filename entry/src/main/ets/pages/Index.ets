@@ -1,5 +1,8 @@
+import { NotificationService } from '../common/NotificationService';
+import { AppUpdate } from '../common/AppUpdate';
 import { AccentColors } from '../common/AccentColors';
-import { HdsNavigation, HdsNavigationTitleMode, HdsSideBar, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { BlurStrategy, HdsNavigation, HdsNavigationTitleMode, HdsSideBar, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { GlassMaterial } from '../common/GlassMaterial';
 import { CapsuleSegmentButtonV2, ColorMetrics, display, LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier } from '@kit.ArkUI';
 import { SettingsPanel } from './Settings';
 import { SettingsStore } from '../common/SettingsStore';
@@ -7,9 +10,10 @@ import { SafeArea } from '../common/SafeArea';
 import { AccountSwitcher } from '../components/AccountSwitcher';
 import { SideBarPanel } from '../components/SideBarPanel';
 import { MailListPanel } from '../components/MailListPanel';
-import { AuthType, FolderInfo, Folders, MailAccount, MockData } from '../model/MailModels';
+import { AuthType, FolderInfo, Folders, MailAccount, MailItem, MockData } from '../model/MailModels';
 import { MailDetailParams } from '../common/RouteParams';
 import { AccountStore } from '../common/AccountStore';
+import { MailActions } from '../common/mail/MailActions';
 import { MailSync } from '../common/mail/MailSync';
 
 @Entry
@@ -27,6 +31,7 @@ struct Index {
   @State pageIn: boolean = false;
   @State onlyUnread: boolean = false;
   @State mailSegment: number = 0;
+  @State inboxLaunchTick: number = 0;
   @State searchTick: number = 0;
   @State syncError: string = '';
   @State syncing: boolean = false;
@@ -105,12 +110,39 @@ struct Index {
   private onLaunchTick(): void {
     if (this.launchTick <= 0) return;
     this.resetHomeEntry();
+    this.openNotificationInbox();
+  }
+
+  private openNotificationInbox(): void {
+    if (!this.storeReady) return;
+    const id = NotificationService.takeLaunchAccount();
+    if (!id) return;
+    const account = MockData.findAccountById(id);
+    if (!account || !account.isReal) return;
+    if (this.pageInfos.getAllPathName().includes('Compose')) {
+      this.getUIContext().getPromptAction().showToast({ message: '有新邮件，当前写信内容已保留' });
+      return;
+    }
+    this.showSettingsDetail = false;
+    this.showSettings = false;
+    this.showSideBar = false;
+    this.pageInfos.clear();
+    this.mailSegment = 0;
+    this.inboxLaunchTick++;
+    this.resetInboxState(false);
+    if (id !== this.activeAccountId) this.switchAccount(id);
+    else if (!this.syncing) this.refreshCurrentMailbox();
   }
 
   private onForegroundTick(): void {
     if (this.foregroundTick <= 0) return;
-    this.resetHomeEntry();
     this.refreshCurrentMailbox();
+    this.checkMarketUpdate();
+  }
+
+  private checkMarketUpdate(): void {
+    if (!this.storeReady || !this.termsAccepted || this.showSettings || this.pageInfos.size() > 0) return;
+    AppUpdate.check(this.getUIContext(), false, (): boolean => !this.showSettings && this.pageInfos.size() === 0);
   }
 
   private onMailVersion(): void {
@@ -170,8 +202,10 @@ struct Index {
       this.resetInboxState();
       this.termsAccepted = SettingsStore.welcomeAccepted;
       this.storeReady = true;
+      this.checkMarketUpdate();
       if (this.hasMicrosoftAccount) {
         this.syncing = true;
+        this.openNotificationInbox();
         // The sync publishes a MailEvents update that refreshes the list and the
         // header; bumping the ticks here as well rebuilt the title bar twice.
         await MailSync.syncAll();
@@ -221,7 +255,6 @@ struct Index {
   }
 
   onPageShow(): void {
-    this.resetHomeEntry();
     this.refreshTick = this.refreshTick + 1;
     this.sidebarTick = this.sidebarTick + 1;
     this.syncAccountSession();
@@ -229,6 +262,7 @@ struct Index {
   }
 
   private isWide(): boolean {
+    if (this.viewportWidth > 0) return this.viewportWidth >= 600;
     const d: display.Display = display.getDefaultDisplaySync();
     const wVp: number = d.width / d.densityPixels;
     return wVp >= 600;
@@ -284,10 +318,10 @@ struct Index {
     if (!this.isWide()) this.showSideBar = false;
   }
 
-  private async syncNow(): Promise<void> {
-    if (this.manualSyncPending) return;
+  private async syncNow(fromPull: boolean = false): Promise<void> {
+    if (this.manualSyncPending || this.syncing) return;
     this.manualSyncPending = true;
-    this.getUIContext().getPromptAction().showToast({ message: '正在同步邮件…' });
+    if (!fromPull) this.getUIContext().getPromptAction().showToast({ message: '正在同步邮件…' });
     this.syncing = true;
     try {
       const count: number = await MailSync.syncAll();
@@ -296,9 +330,9 @@ struct Index {
       this.refreshTick = this.refreshTick + 1;
       this.sidebarTick = this.sidebarTick + 1;
       this.getUIContext().getPromptAction().showToast({
-        message: this.syncError.length > 0 && count > 0 ? `已同步 ${count} 封邮件，${this.syncError}` :
+        message: this.syncError.length > 0 && count > 0 ? `收到 ${count} 封新邮件，${this.syncError}` :
           this.syncError.length > 0 ? `同步失败：${this.syncError}` :
-          (count > 0 ? `已同步 ${count} 封邮件` : '没有新的邮件')
+          (count > 0 ? `收到 ${count} 封新邮件` : '没有新的邮件')
       });
     } catch (error) {
       this.syncing = false;
@@ -308,10 +342,42 @@ struct Index {
     }
   }
 
+  private markingRead: boolean = false;
+
   private markAllRead(): void {
-    MockData.markAllRead(this.currentFolder, this.activeAccountId);
-    this.refreshTick = this.refreshTick + 1;
-    this.getUIContext().getPromptAction().showToast({ message: '已全部标为已读' });
+    if (this.markingRead || !this.activeAccountId) return;
+    const unread = MockData.mailsByFolder(this.currentFolder, this.activeAccountId)
+      .filter((mail: MailItem): boolean => !mail.isRead);
+    if (unread.length === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '当前文件夹没有未读邮件' });
+      return;
+    }
+    const label = Folders.labelOf(this.currentFolder, this.activeAccountId);
+    this.getUIContext().showAlertDialog({
+      title: '全部标为已读？',
+      message: `将「${label}」中已同步的 ${unread.length} 封未读邮件标为已读，包括被筛选隐藏的邮件。`,
+      primaryButton: { value: '取消', action: (): void => {} },
+      secondaryButton: { value: '标为已读', action: (): void => { this.applyRead(unread); } }
+    });
+  }
+
+  private async applyRead(unread: MailItem[]): Promise<void> {
+    if (this.markingRead) return;
+    this.markingRead = true;
+    const prompt = this.getUIContext().getPromptAction();
+    let completed = 0;
+    let cacheOk = true;
+    try {
+      for (const mail of unread) {
+        if (!await MailActions.setFlag(mail, 'read', true)) cacheOk = false;
+        completed++;
+      }
+      prompt.showToast({ message: cacheOk ? '已全部标为已读' : '已标为已读，请刷新本机缓存' });
+    } catch (_) {
+      prompt.showToast({ message: `已完成 ${completed}/${unread.length} 封，请刷新后重试` });
+    } finally {
+      this.markingRead = false;
+    }
   }
 
   private toggleOnlyUnread(): void {
@@ -391,7 +457,11 @@ struct Index {
 
   @Builder
   private loginAgreement() {
-    Row({ space: 8 }) {
+    // Center the whole consent line (checkbox + text + links) under the
+    // centered login copy. The previous Row + layoutWeight(1) pinned the links
+    // to the left edge once the agreement had been accepted.
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center,
+      space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(4) } }) {
       if (!this.termsAccepted) {
         Checkbox({ name: 'loginTerms' })
           .width(22)
@@ -401,25 +471,22 @@ struct Index {
           .accessibilityText('我已阅读并同意使用条款')
           .onChange((checked: boolean): void => { this.agreementChecked = checked; })
       }
-      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-        if (!this.termsAccepted) {
-          Text('我已阅读并同意')
-            .fontSize(13)
-            .fontColor($r('app.color.text_sec'))
-            .onClick((): void => { this.agreementChecked = !this.agreementChecked; })
-        }
-        Text('《使用条款》')
+      if (!this.termsAccepted) {
+        Text('我已阅读并同意')
           .fontSize(13)
-          .fontColor(this.accentColor)
-          .decoration({ type: TextDecorationType.Underline })
-          .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'terms'); })
-        Text('《隐私政策》')
-          .fontSize(13)
-          .fontColor(this.accentColor)
-          .decoration({ type: TextDecorationType.Underline })
-          .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'privacy'); })
+          .fontColor($r('app.color.text_sec'))
+          .onClick((): void => { this.agreementChecked = !this.agreementChecked; })
       }
-      .layoutWeight(1)
+      Text('《使用条款》')
+        .fontSize(13)
+        .fontColor(this.accentColor)
+        .decoration({ type: TextDecorationType.Underline })
+        .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'terms'); })
+      Text('《隐私政策》')
+        .fontSize(13)
+        .fontColor(this.accentColor)
+        .decoration({ type: TextDecorationType.Underline })
+        .onClick((): void => { this.pageInfos.pushPathByName('LegalDocument', 'privacy'); })
     }
     .width('100%')
     .constraintSize({ minHeight: 40 })
@@ -430,9 +497,10 @@ struct Index {
     Scroll() {
       Column() {
         Row({ space: 10 }) {
-          Image($r('app.media.puremail_mark'))
+          Image($r('app.media.puremail_icon'))
             .width(42)
             .height(42)
+            .borderRadius(10)
             .objectFit(ImageFit.Contain)
             .accessibilityLevel('no')
           Text('PureMail')
@@ -471,6 +539,7 @@ struct Index {
           } else {
             this.loginAgreement()
             Button('连接 Microsoft 邮箱')
+              .systemMaterial(GlassMaterial.button())
               .width('100%')
               .height(54)
               .borderRadius(16)
@@ -568,9 +637,12 @@ struct Index {
         refreshTick: this.refreshTick,
         listScroller: this.homeScroller,
         searchTick: this.searchTick,
+        inboxLaunchTick: this.inboxLaunchTick,
         onlyUnread: this.onlyUnread,
+        onClearUnread: (): void => { this.onlyUnread = false; },
         syncError: this.syncError,
         syncing: this.syncing,
+        onPullRefresh: (): Promise<void> => this.syncNow(true),
         onRetrySync: (): void => { this.syncNow(); },
         onReauth: (): void => {
           this.pageInfos.pushPathByName('AddAccount', null, (): void => {
@@ -667,16 +739,16 @@ struct Index {
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
       style: {
+        blurStrategy: BlurStrategy.ENABLE,
         scrollEffectOpts: {
           enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR,
-          blurEffectiveStartOffset: LengthMetrics.vp(0),
-          blurEffectiveEndOffset: LengthMetrics.vp(56)
+          // Keep the title blur inside the header, above the fixed search controls.
+          scrollEffectType: ScrollEffectType.GRADUAL_BLUR
         },
         originalStyle: {
           backgroundStyle: {
-            backgroundColor: $r('app.color.glass_fill'),
-            blurRadius: 36
+            backgroundColor: Color.Transparent,
+            maskExtraHeight: 0
           },
           contentStyle: {
             titleStyle: {
@@ -691,8 +763,9 @@ struct Index {
         },
         scrollEffectStyle: {
           backgroundStyle: {
-            backgroundColor: $r('app.color.glass_fill'),
-            blurRadius: 36
+            backgroundColor: $r('app.color.frost_top'),
+            maskExtraHeight: 0,
+            blurRadius: 28
           },
           contentStyle: {
             titleStyle: {
@@ -706,7 +779,7 @@ struct Index {
           }
         },
         systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
+          materialType: hdsMaterial.MaterialType.IMMERSIVE,
           materialLevel: this.materialLevel
         }
       },

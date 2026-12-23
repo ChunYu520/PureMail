@@ -271,27 +271,88 @@ export class GraphMailService {
   }
 
   static async fetchFolder(accountId: string, accessToken: string, folder: GraphFolderTarget,
-    limit: number, since: string): Promise<MailItem[]> {
+    limit: number, since: string, cached: Map<string, MailItem>): Promise<MailItem[]> {
     const dateField: string = folder.info.key === Folders.DRAFTS ? 'lastModifiedDateTime' :
       (folder.info.key === Folders.SENT ? 'sentDateTime' : 'receivedDateTime');
     const select: string = 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,lastModifiedDateTime,' +
       'isRead,hasAttachments,bodyPreview,body,flag,inferenceClassification';
+    // Cold sync uses bulk pages. Warm sync reconciles IDs and flags without fetching cached bodies.
+    const fields = cached.size === 0 ? select : 'id,isRead,flag,inferenceClassification,' + dateField;
     const pageSize: number = limit === 0 ? 50 : Math.min(limit, 50);
     let url: string = GraphMailService.BASE + '/me/mailFolders/' + encodeURIComponent(folder.id) +
-      '/messages?$top=' + pageSize + '&$orderby=' + dateField + '%20desc&$select=' + select;
+      '/messages?$top=' + pageSize + '&$orderby=' + dateField + '%20desc&$select=' + fields;
     if (since.length > 0) url += '&$filter=' + encodeURIComponent(dateField + ' ge ' + since);
     const result: MailItem[] = [];
+    const seen: Set<string> = new Set<string>();
     while (url.length > 0 && (limit === 0 || result.length < limit)) {
       const page: GraphPage<GraphMessage> = JSON.parse(await GraphMailService.getJson(url, accessToken));
+      const pending: Promise<MailItem>[] = [];
       for (const message of page.value) {
-        if (limit > 0 && result.length >= limit) break;
-        if (message.id !== undefined && message.id.length > 0) {
-          result.push(GraphMailService.toMailItem(accountId, message, folder.info.key));
+        if (limit > 0 && seen.size >= limit) break;
+        if (!message.id || seen.has(message.id)) continue;
+        seen.add(message.id);
+        pending.push(GraphMailService.resolveMessage(accountId, accessToken, folder.info.key,
+          message, cached, select));
+        if (pending.length === 4) {
+          result.push(...await Promise.all(pending));
+          pending.length = 0;
         }
       }
+      if (pending.length > 0) result.push(...await Promise.all(pending));
       url = (page as Object as Record<string, string>)['@odata.nextLink'] ?? '';
     }
     return result;
+  }
+
+  private static async resolveMessage(accountId: string, token: string, folder: string,
+    message: GraphMessage, cached: Map<string, MailItem>, select: string): Promise<MailItem> {
+    if (cached.size === 0) return GraphMailService.toMailItem(accountId, message, folder);
+    const id = message.id ?? '';
+    const old = cached.get(id);
+    // Drafts can change content without changing their Graph ID.
+    if (old === undefined || (folder === Folders.DRAFTS &&
+      Date.parse(message.lastModifiedDateTime ?? '') !== old.dateEpoch)) {
+      const url = GraphMailService.BASE + '/me/messages/' + encodeURIComponent(id) + '?$select=' + select;
+      const full: GraphMessage = JSON.parse(await GraphMailService.getJson(url, token));
+      if (full.id !== id) throw new Error('邮件数据不完整，请重试');
+      return GraphMailService.toMailItem(accountId, full, folder);
+    }
+    const read = message.isRead ?? old.isRead;
+    const starred = (message.flag?.flagStatus ?? '') === 'flagged';
+    const classification = message.inferenceClassification ?? old.inferenceClassification;
+    const dateText = GraphMailService.formatDate(old.dateEpoch);
+    if (old.isRead === read && old.isStarred === starred &&
+      old.inferenceClassification === classification && old.dateText === dateText) return old;
+
+    // Keep the live cache untouched until every page succeeds.
+    const updated = new MailItem();
+    updated.id = old.id;
+    updated.accountId = old.accountId;
+    updated.fromName = old.fromName;
+    updated.fromAddr = old.fromAddr;
+    updated.toAddr = old.toAddr;
+    updated.subject = old.subject;
+    updated.preview = old.preview;
+    updated.body = old.body;
+    updated.bodyHtml = old.bodyHtml;
+    updated.dateEpoch = old.dateEpoch;
+    updated.summary = old.summary;
+    updated.category = old.category;
+    updated.localAiCategory = old.localAiCategory;
+    updated.localAiFocus = old.localAiFocus;
+    updated.localAiSummary = old.localAiSummary;
+    updated.localAiTodo = old.localAiTodo;
+    updated.localAiAnalyzed = old.localAiAnalyzed;
+    updated.folder = old.folder;
+    updated.hasAttachment = old.hasAttachment;
+    updated.attachments = old.attachments;
+    updated.uid = old.uid;
+    updated.serverId = old.serverId;
+    updated.isRead = read;
+    updated.isStarred = starred;
+    updated.inferenceClassification = classification;
+    updated.dateText = dateText;
+    return updated;
   }
 
   static async moveMessage(accessToken: string, messageId: string, destinationId: string): Promise<string> {

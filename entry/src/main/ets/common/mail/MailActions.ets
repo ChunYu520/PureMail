@@ -4,61 +4,68 @@ import { OAuthManager } from '../oauth/OAuthManager';
 import { AccountStore } from '../AccountStore';
 import { MailEvents } from '../MailEvents';
 import { GraphMailService } from './GraphMailService';
+import { MailSync } from './MailSync';
 
-/**
- * Persists local state immediately, then mirrors supported operations to the
- * provider. IMAP supports read/star; Graph also supports archive and delete.
- */
 export class MailActions {
   private static readonly BASE: string = 'https://graph.microsoft.com/v1.0';
 
-  static async markRead(account: MailAccount | undefined, mail: MailItem, read: boolean): Promise<void> {
-    await AccountStore.saveCachedMail(mail);
-    if (account === undefined) {
-      return;
-    }
-    if ((account.oauthProvider === 'microsoft' || account.providerKey === 'outlook') && mail.serverId.length > 0) {
-      await MailActions.patch(account, mail.serverId, `{"isRead":${read ? 'true' : 'false'}}`);
-      return;
-    }
+  static async setFlag(mail: MailItem, field: 'read' | 'star', enabled: boolean): Promise<boolean> {
+    const id = mail.id;
+    return MailSync.withMailboxWrite(mail.accountId, async (): Promise<boolean> => {
+      // A sync may have replaced the list object while this write was queued.
+      const current = MockData.findMailById(id);
+      if (!current) throw new Error('邮件已变更，请刷新');
+      if ((field === 'read' ? current.isRead : current.isStarred) === enabled) return true;
+      if (current.serverId.length > 0) {
+        const status = enabled ? 'flagged' : 'notFlagged';
+        const body = field === 'read' ? `{"isRead":${enabled}}` : `{"flag":{"flagStatus":"${status}"}}`;
+        await MailActions.write(current, http.RequestMethod.PATCH, body);
+      }
+      if (field === 'read') current.isRead = enabled;
+      else current.isStarred = enabled;
+      MailEvents.notify();
+      try {
+        await AccountStore.saveCachedMail(current);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
   }
 
-  static async setStar(account: MailAccount | undefined, mail: MailItem, starred: boolean): Promise<void> {
-    await AccountStore.saveCachedMail(mail);
-    if (account === undefined) {
-      return;
-    }
-    if ((account.oauthProvider === 'microsoft' || account.providerKey === 'outlook') && mail.serverId.length > 0) {
-      const status: string = starred ? 'flagged' : 'notFlagged';
-      await MailActions.patch(account, mail.serverId, `{"flag":{"flagStatus":"${status}"}}`);
-      return;
-    }
-  }
-
-  static async archive(account: MailAccount | undefined, mail: MailItem): Promise<void> {
-    mail.folder = 'archive';
-    await AccountStore.saveCachedMail(mail);
-    if (account === undefined || account.oauthProvider !== 'microsoft' || mail.serverId.length === 0) {
-      return;
-    }
-    await MailActions.move(account, mail.serverId, 'archive');
-  }
-
-  static async delete(account: MailAccount | undefined, mail: MailItem, permanent: boolean): Promise<void> {
-    if (permanent) {
-      await AccountStore.deleteCachedMail(mail.id);
-    } else {
-      mail.folder = 'trash';
-      await AccountStore.saveCachedMail(mail);
-    }
-    if (account === undefined || account.oauthProvider !== 'microsoft' || mail.serverId.length === 0) {
-      return;
-    }
-    if (permanent) {
-      await MailActions.remove(account, mail.serverId);
-      return;
-    }
-    await MailActions.move(account, mail.serverId, 'deleteditems');
+  static async fileMail(mail: MailItem, destination: string, permanent: boolean = false): Promise<boolean> {
+    const id = mail.id;
+    const source = mail.folder;
+    return MailSync.withMailboxWrite(mail.accountId, async (): Promise<boolean> => {
+      const current = MockData.findMailById(id);
+      if (!current || current.folder !== source) throw new Error('邮件位置已变更，请刷新');
+      if (!permanent) {
+        if (current.serverId.length > 0) return MailActions.moveToFolder(id, destination);
+        const previous = current.folder;
+        current.folder = destination;
+        try {
+          await AccountStore.saveCachedMail(current);
+        } catch (error) {
+          current.folder = previous;
+          throw new Error('本机缓存更新失败');
+        }
+        MailEvents.notify();
+        return true;
+      }
+      if (source !== Folders.TRASH || destination !== Folders.TRASH) throw new Error('请先移入已删除邮件');
+      if (current.serverId.length > 0) await MailActions.write(current, http.RequestMethod.DELETE, '');
+      try {
+        await AccountStore.deleteCachedMail(id);
+      } catch (error) {
+        if (!current.serverId) throw new Error('本机缓存更新失败');
+        MockData.removeMail(id);
+        MailEvents.notify();
+        return false;
+      }
+      MockData.removeMail(id);
+      MailEvents.notify();
+      return true;
+    });
   }
 
   static async moveToFolder(mailId: string, folderKey: string): Promise<boolean> {
@@ -100,60 +107,26 @@ export class MailActions {
     }
   }
 
-  private static async patch(account: MailAccount, id: string, body: string): Promise<void> {
+  private static async write(mail: MailItem, method: http.RequestMethod, body: string): Promise<void> {
+    const account = MockData.findAccountById(mail.accountId);
+    if (!account || account.oauthProvider !== 'microsoft') throw new Error('请重新登录邮箱');
+    const token = await OAuthManager.getAccessToken(account);
+    const request = http.createHttp();
     try {
-      const token: string = await OAuthManager.getAccessToken(account);
-      const request: http.HttpRequest = http.createHttp();
-      try {
-        await request.request(`${MailActions.BASE}/me/messages/${encodeURIComponent(id)}`, {
-          method: http.RequestMethod.PATCH,
-          header: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          extraData: body,
-          expectDataType: http.HttpDataType.STRING,
-          connectTimeout: 15000,
-          readTimeout: 15000,
-          usingCache: false
-        });
-      } finally {
-        request.destroy();
+      const result = await request.request(MailActions.BASE + '/me/messages/' + encodeURIComponent(mail.serverId), {
+        method: method,
+        header: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        extraData: body.length > 0 ? body : undefined,
+        expectDataType: http.HttpDataType.STRING,
+        connectTimeout: 15000,
+        readTimeout: 15000,
+        usingCache: false
+      });
+      if (result.responseCode < 200 || result.responseCode >= 300) {
+        throw new Error('邮件服务器未接受操作，请刷新后重试');
       }
-    } catch (error) {
-      console.info(`PureMail mail action patch failed: ${error}`);
-    }
-  }
-
-  private static async move(account: MailAccount, id: string, destination: string): Promise<void> {
-    try {
-      const token: string = await OAuthManager.getAccessToken(account);
-      await GraphMailService.moveMessage(token, id, destination);
-    } catch (error) {
-      console.info('PureMail mail action move failed: ' + error);
-    }
-  }
-
-  private static async remove(account: MailAccount, id: string): Promise<void> {
-    try {
-      const token: string = await OAuthManager.getAccessToken(account);
-      const request: http.HttpRequest = http.createHttp();
-      try {
-        await request.request(`${MailActions.BASE}/me/messages/${encodeURIComponent(id)}`, {
-          method: http.RequestMethod.DELETE,
-          header: {
-            'Authorization': `Bearer ${token}`
-          },
-          expectDataType: http.HttpDataType.STRING,
-          connectTimeout: 15000,
-          readTimeout: 15000,
-          usingCache: false
-        });
-      } finally {
-        request.destroy();
-      }
-    } catch (error) {
-      console.info(`PureMail mail action delete failed: ${error}`);
+    } finally {
+      request.destroy();
     }
   }
 }

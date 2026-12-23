@@ -1,3 +1,5 @@
+import { GlassMaterial } from '../common/GlassMaterial';
+import { SettingsHeader } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { SettingsStore } from '../common/SettingsStore';
@@ -43,20 +45,10 @@ struct SignatureEditor {
     HdsNavDestination() {
       Stack({ alignContent: Alignment.Center }) {
         Column({ space: 16 }) {
-          Row() {
-            Text(this.signatureId.length === 0 ? '新建签名' : '编辑签名')
-              .fontSize(20)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_main'))
-              .layoutWeight(1)
-            SymbolGlyph($r('sys.symbol.xmark'))
-              .fontSize(18)
-              .fontColor([$r('app.color.text_sec')])
-              .width(36)
-              .height(36)
-              .onClick(() => this.close())
-          }
-          .width('100%')
+          SettingsHeader({
+            title: this.signatureId.length === 0 ? '新建签名' : '编辑签名',
+            onClose: (): void => { this.close(); }
+          })
 
           TextInput({ text: this.title, placeholder: '签名名称（如：工作签名）' })
             .width('100%')
@@ -82,12 +74,14 @@ struct SignatureEditor {
 
           Row({ space: 12 }) {
             Button('取消')
+              .systemMaterial(GlassMaterial.button())
               .layoutWeight(1)
               .buttonStyle(ButtonStyleMode.NORMAL)
               .controlSize(ControlSize.NORMAL)
               .fontColor($r('app.color.text_main'))
               .onClick(() => this.close())
             Button('保存')
+              .systemMaterial(GlassMaterial.button())
               .layoutWeight(1)
               .buttonStyle(ButtonStyleMode.EMPHASIZED)
               .backgroundColor(this.accentColor)

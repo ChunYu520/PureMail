@@ -1,3 +1,4 @@
+import { GlassMaterial } from '../common/GlassMaterial';
 import { SafeArea } from '../common/SafeArea';
 import { MailAccount, MockData } from '../model/MailModels';
 import { AccountStore } from '../common/AccountStore';
@@ -109,6 +110,7 @@ export struct AccountsTab {
                 .fontColor($r('app.color.text_main'))
             }
           }
+          .systemMaterial(GlassMaterial.button())
           .width('100%')
           .height(52)
           .backgroundColor($r('app.color.input_bg'))
@@ -141,6 +143,7 @@ export struct AccountsTab {
               .textAlign(TextAlign.Center)
             Row({ space: 12 }) {
               Button('取消')
+                .systemMaterial(GlassMaterial.button())
                 .layoutWeight(1)
                 .buttonStyle(ButtonStyleMode.NORMAL)
                 .controlSize(ControlSize.NORMAL)
@@ -149,6 +152,7 @@ export struct AccountsTab {
                   this.closeDelete();
                 })
               Button('删除')
+                .systemMaterial(GlassMaterial.button())
                 .layoutWeight(1)
                 .buttonStyle(ButtonStyleMode.EMPHASIZED)
                 .controlSize(ControlSize.NORMAL)
@@ -238,6 +242,7 @@ export struct AccountsTab {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (!acc.isActive) {
           Button('切换账户')
+            .systemMaterial(GlassMaterial.button())
             .height(40)
             .buttonStyle(ButtonStyleMode.NORMAL)
             .fontColor(this.accentColor)
@@ -250,6 +255,7 @@ export struct AccountsTab {
             .fontSize(17)
             .fontColor([$r('app.color.text_sec')])
         }
+        .systemMaterial(GlassMaterial.button())
         .width(40)
         .height(40)
         .backgroundColor($r('app.color.input_bg'))
@@ -267,4 +273,3 @@ export struct AccountsTab {
     .borderRadius(22)
   }
 }
-

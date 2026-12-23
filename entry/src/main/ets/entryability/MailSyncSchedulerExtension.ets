@@ -22,8 +22,11 @@ export default class MailSyncSchedulerExtension extends WorkSchedulerExtensionAb
       await SettingsStore.reloadBackgroundPreferences(this.context);
       if (SettingsStore.syncInterval <= 0) return;
       await AccountStore.init(this.context, false);
-      MockData.accounts = [];
-      await AccountStore.loadIntoMock(false);
+      if (!AccountStore.hasUiCache) {
+        MockData.accounts = [];
+        await AccountStore.loadIntoMock(false);
+        await AccountStore.loadCachedMails(true);
+      }
       await MailSync.syncAll(false);
     } catch (error) {
       console.info(`PureMail background sync failed: ${error}`);

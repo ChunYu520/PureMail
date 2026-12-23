@@ -1,4 +1,6 @@
-import { HdsColorPicker, HdsNavDestination, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { GlassMaterial } from '../common/GlassMaterial';
+import { SettingsCard, settingsMenu } from '../components/SettingsCard';
+import { HdsColorPicker, HdsNavDestination } from '@kit.UIDesignKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { SafeArea } from '../common/SafeArea';
 import { SettingsStore, THEME_DARK, THEME_LIGHT, THEME_SYSTEM } from '../common/SettingsStore';
@@ -65,7 +67,7 @@ struct ThemeSettings {
               .fontColor($r('app.color.text_main'))
               .width('100%')
             Text('调整按钮、选中状态和重点图标的颜色')
-              .fontSize(12)
+              .fontSize(14)
               .fontColor($r('app.color.text_sec'))
               .width('100%')
             Row({ space: 10 }) {
@@ -90,37 +92,15 @@ struct ThemeSettings {
           .margin({ bottom: 18 })
 
           ForEach(this.options(), (mode: number) => {
-            Row() {
-              SymbolGlyph(this.iconOf(mode))
-                .fontSize(24)
-                .fontColor([$r('app.color.text_sec')])
-                .width(24)
-              Column({ space: 4 }) {
-                Text(this.labelOf(mode))
-                  .fontSize(16)
-                  .fontColor($r('app.color.text_main'))
-                Text(this.descOf(mode))
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_sec'))
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              .margin({ left: 12 })
-              if (this.mode === mode) {
-                SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
-                  .fontSize(22)
-                  .fontColor([this.accentColor])
-              }
-            }
-            .width('100%')
-            .constraintSize({ minHeight: 56 })
-            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-            .backgroundColor($r('app.color.card_bg'))
-            .borderRadius(18)
-            .margin({ bottom: 10 })
-            .onClick(() => {
-              this.pick(mode);
+            SettingsCard({
+              title: this.labelOf(mode),
+              subtitle: this.descOf(mode),
+              icon: this.iconOf(mode),
+              kind: 'radio',
+              checked: this.mode === mode,
+              onSelect: (): void => { if (this.mode !== mode) this.pick(mode); }
             })
+            .margin({ bottom: 8 })
           }, (mode: number) => `${mode}`)
         }
         .width('100%')
@@ -128,33 +108,19 @@ struct ThemeSettings {
       }
       .width('100%')
       .height('100%')
+      .align(Alignment.Top)
+      .backgroundColor($r('app.color.page_bg'))
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      .clip(false)
+      .clip(true)
     }
+    .backgroundColor($r('app.color.page_bg'))
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
-      style: {
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
-        },
-        originalStyle: {
-          backgroundStyle: { backgroundColor: $r('app.color.frost_top') }
-        },
-        scrollEffectStyle: {
-          backgroundStyle: {
-            backgroundColor: $r('app.color.frost_bottom'),
-            blurRadius: 36
-          }
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      },
+      style: GlassMaterial.titleBar(),
       content: {
+        menu: settingsMenu(this.pageInfos),
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',

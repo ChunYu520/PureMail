@@ -1,5 +1,7 @@
+import { GlassMaterial } from '../common/GlassMaterial';
+import { settingsMenu } from '../components/SettingsCard';
 import { AccentColors } from '../common/AccentColors';
-import { HdsNavDestination, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { HdsNavDestination } from '@kit.UIDesignKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { SafeArea } from '../common/SafeArea';
 import { AuthType, MailAccount, MockData, ProviderPreset } from '../model/MailModels';
@@ -207,9 +209,10 @@ struct AddAccount {
 
   @Builder
   private appMark() {
-    Image($r('app.media.puremail_mark'))
+    Image($r('app.media.puremail_icon'))
       .width(48)
       .height(48)
+      .borderRadius(11)
       .objectFit(ImageFit.Contain)
       .accessibilityLevel('no')
   }
@@ -286,6 +289,7 @@ struct AddAccount {
           }
           .justifyContent(FlexAlign.Center)
         }
+        .systemMaterial(GlassMaterial.button())
         .width('100%')
         .constraintSize({ minHeight: 48 })
         .borderRadius(12)
@@ -294,6 +298,7 @@ struct AddAccount {
         .onClick((): void => { this.startOAuth(); })
 
         Button('选择其他登录方式')
+          .systemMaterial(GlassMaterial.button())
           .width('100%')
           .height(44)
           .buttonStyle(ButtonStyleMode.TEXTUAL)
@@ -358,29 +363,13 @@ struct AddAccount {
       .width('100%')
       .height('100%')
     }
+    .backgroundColor($r('app.color.page_bg'))
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
-      style: {
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
-        },
-        originalStyle: {
-          backgroundStyle: { backgroundColor: $r('app.color.frost_top') }
-        },
-        scrollEffectStyle: {
-          backgroundStyle: {
-            backgroundColor: $r('app.color.frost_bottom'),
-            blurRadius: 36
-          }
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      },
+      style: GlassMaterial.titleBar(),
       content: {
+        menu: settingsMenu(this.pageInfos),
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',

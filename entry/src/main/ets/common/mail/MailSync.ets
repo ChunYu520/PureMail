@@ -22,10 +22,22 @@ export class MailSync {
   private static readonly BACKGROUND_WORK_ID: number = 77001;
   private static readonly BACKGROUND_ABILITY: string = 'MailSyncSchedulerExtension';
 
+  static backgroundCycleMinutes(): number {
+    return SettingsStore.syncInterval > 0 ? Math.max(SettingsStore.syncInterval, 120) : 0;
+  }
+
+  private static reportSchedule(version: number, message: string): void {
+    if (version === MailSync.backgroundConfigVersion) {
+      AppStorage.setOrCreate('puremail_schedule_status', message);
+    }
+  }
+
   static async configureBackgroundSync(): Promise<void> {
     const version = ++MailSync.backgroundConfigVersion;
     const enabled = SettingsStore.syncInterval > 0 && MailSync.hasSyncableAccount();
-    const cycleTime: number = Math.max(SettingsStore.syncInterval * 60 * 1000, 2 * 60 * 60 * 1000);
+    const cycleTime: number = MailSync.backgroundCycleMinutes() * 60 * 1000;
+    const status = enabled ? `已登记后台任务，计划间隔 ${MailSync.backgroundCycleMinutes() / 60} 小时，由系统安排，可能延后` :
+      (SettingsStore.syncInterval === 0 ? '手动同步模式，后台不检查新邮件' : '请先登录 Outlook 账户');
     const workInfo: workScheduler.WorkInfo = {
       workId: MailSync.BACKGROUND_WORK_ID,
       bundleName: 'com.yuki.puremail',
@@ -40,11 +52,25 @@ export class MailSync {
       if (version !== MailSync.backgroundConfigVersion) return;
       const existing = works.find((work: workScheduler.WorkInfo): boolean => work.workId === workInfo.workId);
       if (existing !== undefined) {
-        if (enabled && existing.bundleName === workInfo.bundleName && existing.repeatCycleTime === cycleTime) return;
+        if (enabled && existing.bundleName === workInfo.bundleName && existing.repeatCycleTime === cycleTime &&
+          existing.abilityName === workInfo.abilityName && existing.isRepeat === true &&
+          existing.networkType === workInfo.networkType) {
+          MailSync.reportSchedule(version, status);
+          return;
+        }
         workScheduler.stopWork(existing, true);
       }
-      if (enabled) workScheduler.startWork(workInfo);
+      if (enabled) {
+        workScheduler.startWork(workInfo);
+        // A successful request alone does not confirm the persisted job is queryable.
+        const registered = await workScheduler.getWorkStatus(workInfo.workId);
+        if (registered.workId !== workInfo.workId || registered.repeatCycleTime !== cycleTime) {
+          throw new Error('后台任务周期未生效');
+        }
+      }
+      MailSync.reportSchedule(version, status);
     } catch (error) {
+      MailSync.reportSchedule(version, '后台任务配置失败，点按重试');
       console.info(`PureMail background sync registration failed: ${error}`);
     }
   }
@@ -177,8 +203,18 @@ export class MailSync {
 
   private static async syncFolder(account: MailAccount, token: string, target: GraphFolderTarget, limit: number,
     since: string, startedAt: number): Promise<number | null> {
-    const mails: MailItem[] = await GraphMailService.fetchFolder(account.id, token, target, limit, since);
     const folder: string = target.info.key;
+    const cached: Map<string, MailItem> = new Map<string, MailItem>();
+    for (const mail of MockData.mails) {
+      if (mail.accountId === account.id && mail.folder === folder && mail.serverId.length > 0) {
+        cached.set(mail.serverId, mail);
+      }
+    }
+    const mails = await GraphMailService.fetchFolder(account.id, token, target, limit, since, cached);
+    if (cached.size > 0 && mails.length === cached.size &&
+      mails.every((mail: MailItem): boolean => cached.get(mail.serverId) === mail)) {
+      return 0;
+    }
     const newUnread = await AccountStore.replaceFolderCache(account.id, folder, mails, startedAt);
     const current = MockData.findAccountById(account.id);
     if (newUnread === null || current === undefined) return null;
@@ -189,7 +225,8 @@ export class MailSync {
         await NotificationService.publishNewMail(current, newUnread);
       }
     }
-    return mails.length;
+    if (folder !== Folders.INBOX) return 0;
+    return mails.filter((mail: MailItem): boolean => !cached.has(mail.serverId)).length;
   }
 
   private static loadProfilePhoto(account: MailAccount, accessToken: string): void {
@@ -221,7 +258,7 @@ export class MailSync {
   static async syncAll(notifyUi: boolean = true): Promise<number> {
     const limit: number = SettingsStore.syncLimit;
     const months: number = SettingsStore.syncMonths;
-    const scope: string = limit + ':' + months;
+    const scope: string = (notifyUi ? 'all:' : 'inbox:') + limit + ':' + months;
     if (MailSync.running !== null) {
       if (MailSync.runningScope === scope) return MailSync.running;
       await MailSync.running;

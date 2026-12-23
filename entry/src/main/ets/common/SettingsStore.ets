@@ -74,6 +74,11 @@ export class SettingsStore {
   }
 
   static async reloadBackgroundPreferences(context: common.Context): Promise<void> {
+    // Never invalidate the preference handle of a live UI in the same runtime.
+    if (SettingsStore.prefs !== null) {
+      SettingsStore.loadSyncPreferences(SettingsStore.prefs);
+      return;
+    }
     const name: string = 'puremail_settings';
     await preferences.removePreferencesFromCache(context, name);
     SettingsStore.loadSyncPreferences(await preferences.getPreferences(context, name));
@@ -176,6 +181,23 @@ export class SettingsStore {
     }
   }
 
+  static lastMarketCheck(): number {
+    try {
+      return (SettingsStore.prefs?.getSync('lastMarketCheck', 0) as number) || 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static recordMarketCheck(): void {
+    try {
+      SettingsStore.prefs?.putSync('lastMarketCheck', Date.now());
+      SettingsStore.prefs?.flushSync();
+    } catch (_) {
+      console.info('PureMail update check time not saved');
+    }
+  }
+
   static setShowHomeAccounts(enabled: boolean): void {
     SettingsStore.prefs?.putSync('showHomeAccounts', enabled);
     SettingsStore.prefs?.flushSync();
@@ -183,11 +205,25 @@ export class SettingsStore {
     AppStorage.setOrCreate('puremail_show_home_accounts', enabled);
   }
 
-  static setNotifyEnabled(enabled: boolean): void {
-    SettingsStore.prefs?.putSync('notifyEnabled', enabled);
-    SettingsStore.prefs?.flushSync();
+  static setNotifyEnabled(enabled: boolean): boolean {
+    const prefs = SettingsStore.prefs;
+    if (prefs === null) return false;
+    const previous = SettingsStore.notifyEnabled;
+    try {
+      prefs.putSync('notifyEnabled', enabled);
+      prefs.flushSync();
+    } catch (_) {
+      try {
+        prefs.putSync('notifyEnabled', previous);
+        prefs.flushSync();
+      } catch (_) {
+        console.info('PureMail notification preference rollback failed');
+      }
+      return false;
+    }
     SettingsStore.notifyEnabled = enabled;
     AppStorage.setOrCreate('puremail_notify_enabled', enabled);
+    return true;
   }
 
   static setMailInsightsEnabled(enabled: boolean): void {

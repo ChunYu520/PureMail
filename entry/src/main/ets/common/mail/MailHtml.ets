@@ -10,6 +10,7 @@ export class MailHtml {
       .replace(/<meta\b[^>]*>/gi, '')
       .replace(/<link\b[^>]*>/gi, '')
       .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s+target\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/\s+srcdoc\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/\s+(href|xlink:href)\s*=\s*("|')\s*(javascript|vbscript):[\s\S]*?\2/gi, '')
       .replace(/\s+(href|xlink:href)\s*=\s*javascript:[^\s>]*/gi, '')
@@ -37,7 +38,7 @@ export class MailHtml {
       'a{color:#8ab4f8!important}blockquote{border-left-color:#555d6b!important}}' +
       '</style>';
     return '<!doctype html><html><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5, user-scalable=yes, viewport-fit=cover">' +
       `<meta http-equiv="Content-Security-Policy" content="${policy}">` + styles +
       '</head><body>' + body + '</body></html>';
   }

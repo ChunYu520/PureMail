@@ -1,4 +1,5 @@
-import { HdsNavDestination, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { GlassMaterial } from '../common/GlassMaterial';
+import { HdsNavDestination } from '@kit.UIDesignKit';
 import { NavigationBack } from '../common/NavigationBack';
 import { SafeArea } from '../common/SafeArea';
 import { ComposeParams } from '../common/RouteParams';
@@ -361,6 +362,7 @@ struct Compose {
                 .fontColor($r('app.color.text_sec'))
                 .layoutWeight(1)
               Button('删除草稿')
+                .systemMaterial(GlassMaterial.button())
                 .fontSize(13)
                 .buttonStyle(ButtonStyleMode.TEXTUAL)
                 .fontColor($r('app.color.danger'))
@@ -399,6 +401,7 @@ struct Compose {
                 .placeholderColor($r('app.color.placeholder'))
                 .onChange((value: string) => { this.toAddr = value; })
               Button(this.showOptionalRecipients ? '收起' : '抄送 / 密送')
+                .systemMaterial(GlassMaterial.button())
                 .fontSize(12)
                 .height(36)
                 .buttonStyle(ButtonStyleMode.TEXTUAL)
@@ -479,6 +482,7 @@ struct Compose {
                 .fontColor($r('app.color.text_main'))
                 .layoutWeight(1)
               Button(this.choosingAttachments ? '正在读取…' : '＋ 添加附件')
+                .systemMaterial(GlassMaterial.button())
                 .height(40)
                 .buttonStyle(ButtonStyleMode.TEXTUAL)
                 .fontSize(13)
@@ -508,6 +512,7 @@ struct Compose {
                     .fontSize(20)
                     .fontColor([$r('app.color.text_weak')])
                 }
+                .systemMaterial(GlassMaterial.button())
                 .width(40)
                 .height(40)
                 .backgroundColor(Color.Transparent)
@@ -541,25 +546,7 @@ struct Compose {
     .titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: true,
-      style: {
-        scrollEffectOpts: {
-          enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
-        },
-        originalStyle: {
-          backgroundStyle: { backgroundColor: $r('app.color.frost_top') }
-        },
-        scrollEffectStyle: {
-          backgroundStyle: {
-            backgroundColor: $r('app.color.frost_bottom'),
-            blurRadius: 36
-          }
-        },
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      },
+      style: GlassMaterial.titleBar(),
       content: {
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),

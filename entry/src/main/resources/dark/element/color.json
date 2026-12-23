@@ -18,11 +18,11 @@
     },
     {
       "name": "text_sec",
-      "value": "#9CA3AF"
+      "value": "#BBC3D1"
     },
     {
       "name": "text_weak",
-      "value": "#6B7280"
+      "value": "#9CA7B9"
     },
     {
       "name": "input_bg",
@@ -50,7 +50,7 @@
     },
     {
       "name": "placeholder",
-      "value": "#6B7280"
+      "value": "#9CA7B9"
     },
     {
       "name": "glass_fill",

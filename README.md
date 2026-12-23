@@ -1,11 +1,83 @@
-# PureMail
+<p align="center">
+  <img src="AppScope/resources/base/media/puremail_icon.png" width="108" alt="PureMail 冰蓝色应用图标">
+</p>
 
-PureMail 是面向 HarmonyOS 的 Microsoft Outlook.com / Microsoft 365 邮件客户端。
+<h1 align="center">PureMail</h1>
+<p align="center">为 HarmonyOS 打造的 Outlook 与 Microsoft 365 邮件客户端</p>
+<p align="center"><strong>2.1.0 SP3</strong> · ArkTS · ArkUI · HDS · Microsoft Graph</p>
 
-## 本地构建
+PureMail 可以在同一台设备上管理个人邮箱和工作邮箱。你可以在收件箱切换账号、搜索邮件、查看待办，也可以为不同账号单独设置新邮件提醒。
 
-1. 将 `build-profile.example.json5` 复制为项目根目录的 `build-profile.json5`。
-2. 用 DevEco Studio 打开项目，使用 HarmonyOS SDK 26.0.0 同步并构建。
-3. 如需安装到设备，在 DevEco Studio 的 Project Structure 中配置本机签名。
+## 支持哪些邮箱？
 
-Microsoft 登录配置见 [OAuth 设置](docs/OAUTH_SETUP.md)。
+| 邮箱类型 | 登录条件 |
+| --- | --- |
+| Outlook.com、Hotmail 等个人邮箱 | 使用 Microsoft 个人账号登录 |
+| Microsoft 365 工作或学校邮箱 | 邮箱由 Exchange Online 托管，组织允许应用访问邮件 |
+| 企业自定义域名 | 使用完整邮箱地址登录，需满足上述 Microsoft 365 条件 |
+
+目前仅支持 Microsoft 邮箱，暂不提供通用 IMAP 或 SMTP 配置。
+
+## 主要功能
+
+- **收件箱**　切换重点和其他邮件，按主题、发件人或正文搜索，下拉刷新时增量获取新邮件。
+- **阅读与撰写**　缩放 HTML 邮件、打开网页链接，撰写、回复、转发邮件并管理签名。
+- **邮件重点**　在设备上通过本地规则提取摘要和待办，可在设置中关闭。
+- **同步与提醒**　设置同步间隔、免打扰时段和分账号提醒。点击新邮件通知可返回 PureMail。
+- **外观**　支持浅色、深色与自定义强调色。在支持的设备上，按钮和标题栏使用系统沉浸光感材质。
+
+> 后台同步由 HarmonyOS 调度。设置的间隔是期望频率，实际执行时间会受系统调度、网络和电量影响，无法保证实时送达。收不到提醒时，请先检查系统通知权限，再检查应用内的新邮件通知、分账号提醒和免打扰设置。
+
+## 2.1.0 SP3 更新
+
+- 改进后台同步和通知开关状态保存，修复点击通知无法打开应用的问题。
+- 调整搜索框和更多菜单的位置，优化设置页布局、按钮光感与列表滚动动效。
+- 改进 HTML 邮件的缩放和链接跳转，更新冰蓝色应用图标。
+- 接入华为应用市场版本检测，发现可用更新时提示升级。
+
+## 本地开发
+
+使用安装了 **HarmonyOS SDK 26.0.0** 的 DevEco Studio。项目的目标版本和最低兼容版本见 [构建配置示例](build-profile.example.json5)。
+
+### 1. 获取代码
+
+在 PowerShell 中执行以下命令。已有本地签名配置时会保留原文件。
+
+```powershell
+git clone https://github.com/yuki-hmos/PureMail.git
+Set-Location PureMail
+if (-not (Test-Path ./build-profile.json5)) {
+    Copy-Item ./build-profile.example.json5 ./build-profile.json5
+}
+```
+
+### 2. 配置 Microsoft 登录
+
+按 [Microsoft OAuth 配置指南](docs/OAUTH_SETUP.md) 注册公共客户端、设置回调地址和 Microsoft Graph 委托权限，并填写应用的客户端 ID。登录使用 OAuth 2.0 授权码流程和 PKCE，无需在客户端保存应用密钥。
+
+### 3. 构建和安装
+
+1. 用 DevEco Studio 打开项目根目录，等待依赖同步完成。
+2. 在 **Project Structure → Signing Configs** 配置本机签名，确认 `default` 产品的 `signingConfig` 与签名配置名称一致。
+3. 真机调试时选择 `entry` 模块运行。发布时切换到 `release` 构建模式，使用发布签名执行 `assembleApp`。
+
+| 构建产物 | 默认输出目录 |
+| --- | --- |
+| 应用市场 APP | `build/outputs/default/` |
+| 设备安装 HAP | `entry/build/default/outputs/default/` |
+
+如果只有 `unsigned` 文件，请检查产品引用的签名配置是否存在，以及证书、密钥库和 Profile 路径是否有效。请勿提交本机的 `build-profile.json5`、签名文件或密码。
+
+## 项目导航
+
+| 目录 | 内容 |
+| --- | --- |
+| [pages](entry/src/main/ets/pages) | 收件箱、阅读、写邮件和设置页面 |
+| [components](entry/src/main/ets/components) | 邮件列表、账号切换和设置组件 |
+| [common/mail](entry/src/main/ets/common/mail) | Microsoft Graph 接口、同步、邮件操作和 HTML 处理 |
+| [common/oauth](entry/src/main/ets/common/oauth) | Microsoft 登录与授权 |
+| [entryability](entry/src/main/ets/entryability) | 应用入口和后台同步任务 |
+
+[隐私政策](docs/PRIVACY_POLICY.md) · [用户协议](docs/TERMS_OF_USE.md) · [反馈问题](https://github.com/yuki-hmos/PureMail/issues)
+
+反馈时请附上应用版本、系统版本和复现步骤。截图请遮盖邮箱地址、邮件正文和验证码。

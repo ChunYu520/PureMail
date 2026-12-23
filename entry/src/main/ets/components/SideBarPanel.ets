@@ -1,3 +1,4 @@
+import { GlassMaterial } from '../common/GlassMaterial';
 import { AccentColors } from '../common/AccentColors';
 import { SafeArea } from '../common/SafeArea';
 import { AccountSwitcher } from './AccountSwitcher';
@@ -148,7 +149,9 @@ export struct SideBarPanel {
           Text('管理')
             .fontSize(12)
             .fontColor(this.accentColor)
-            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+            .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+            .borderRadius(18)
+            .systemMaterial(GlassMaterial.button())
             .onClick(() => {
               this.onOpenAccounts();
             })
@@ -214,6 +217,7 @@ export struct SideBarPanel {
       .width('100%')
       .align(Alignment.Top)
       .layoutWeight(1)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .margin({ top: 16 })
 
     }
