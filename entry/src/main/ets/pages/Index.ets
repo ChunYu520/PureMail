@@ -840,6 +840,16 @@ struct Index {
                 label: this.onlyUnread ? '显示全部邮件' : '仅看未读',
                 action: (): void => { this.toggleOnlyUnread(); }
               }
+            },
+            {
+              content: {
+                icon: $r('sys.symbol.gearshape'),
+                label: '设置',
+                action: (): void => {
+                  this.showSideBar = false;
+                  this.showSettings = true;
+                }
+              }
             }
           ] : [],
           maxCount: 2
