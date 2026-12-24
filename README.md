@@ -4,7 +4,7 @@
 
 <h1 align="center">PureMail</h1>
 <p align="center">为 HarmonyOS 打造的 Outlook 与 Microsoft 365 邮件客户端</p>
-<p align="center"><strong>2.1.0 SP3</strong> · ArkTS · ArkUI · HDS · Microsoft Graph</p>
+<p align="center"><strong>2.1.0 SP4</strong> · ArkTS · ArkUI · HDS · Microsoft Graph</p>
 
 PureMail 可以在同一台设备上管理个人邮箱和工作邮箱。你可以在收件箱切换账号、搜索邮件、查看待办，也可以为不同账号单独设置新邮件提醒。
 
@@ -28,12 +28,11 @@ PureMail 可以在同一台设备上管理个人邮箱和工作邮箱。你可�
 
 > 后台同步由 HarmonyOS 调度。设置的间隔是期望频率，实际执行时间会受系统调度、网络和电量影响，无法保证实时送达。收不到提醒时，请先检查系统通知权限，再检查应用内的新邮件通知、分账号提醒和免打扰设置。
 
-## 2.1.0 SP3 更新
+## 2.1.0 SP4 更新
 
-- 改进后台同步和通知开关状态保存，修复点击通知无法打开应用的问题。
-- 调整搜索框和更多菜单的位置，优化设置页布局、按钮光感与列表滚动动效。
-- 改进 HTML 邮件的缩放和链接跳转，更新冰蓝色应用图标。
-- 接入华为应用市场版本检测，发现可用更新时提示升级。
+- 个人版迁移到 PureMail Core 共享内核，经官方 `installCore` 组装，`core.lock` 固定内核提交。
+- 搜索栏改为透明悬浮层，输入框使用毛玻璃材质，邮件从搜索框下方滚过。
+- 保留个人版页面、主题、图标和原有交互，签名与包名不变。
 
 ## 本地开发
 
