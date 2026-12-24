@@ -1,5 +1,8 @@
 import { uiMaterial } from '@kit.ArkUI';
 import { BlurStrategy, hdsMaterial, ScrollEffectType, TitleBarStyleOptions } from '@kit.UIDesignKit';
+import { CoreFeatures } from '../core/common/CoreFeatures';
+import { VisualService } from '../core/common/harmony/VisualService';
+import { VisualProfile } from '../core/common/harmony/VisualPolicy';
 
 export class GlassMaterial {
   private static readonly BUTTON_MAT: uiMaterial.Material = new uiMaterial.ImmersiveMaterial({
@@ -11,19 +14,23 @@ export class GlassMaterial {
   });
 
   static button(): uiMaterial.Material | undefined {
+    if (CoreFeatures.hdsVisual && !VisualService.current().immersiveMaterial) return undefined;
     return uiMaterial.isImmersiveMaterialSupported() ? GlassMaterial.BUTTON_MAT : undefined;
   }
 
   static titleBar(scrollable: boolean = true): TitleBarStyleOptions {
+    const visual: VisualProfile | null = CoreFeatures.hdsVisual ? VisualService.current() : null;
+    const useBlur: boolean = visual === null ? true : visual.titleBarScrollBlur;
+    const useMaterial: boolean = visual === null ? true : visual.immersiveMaterial;
     return {
-      blurStrategy: BlurStrategy.ENABLE,
+      blurStrategy: useBlur ? BlurStrategy.ENABLE : BlurStrategy.DISABLE,
       scrollEffectOpts: {
-        enableScrollEffect: scrollable,
+        enableScrollEffect: scrollable && useBlur,
         scrollEffectType: ScrollEffectType.GRADUAL_BLUR
       },
       systemMaterialEffect: {
-        materialType: hdsMaterial.MaterialType.IMMERSIVE,
-        materialLevel: hdsMaterial.MaterialLevel.EXQUISITE
+        materialType: useMaterial ? hdsMaterial.MaterialType.IMMERSIVE : hdsMaterial.MaterialType.NONE,
+        materialLevel: useMaterial ? hdsMaterial.MaterialLevel.EXQUISITE : hdsMaterial.MaterialLevel.SMOOTH
       },
       originalStyle: {
         backgroundStyle: { backgroundColor: Color.Transparent, maskExtraHeight: 0 },

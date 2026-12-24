@@ -2,7 +2,10 @@ import { AccountStore } from '../core/common/AccountStore';
 import { MailEvents } from '../core/common/MailEvents';
 import { ReadPresentation } from '../common/ReadPresentation';
 import { GlassMaterial } from '../common/GlassMaterial';
-import { HdsNavDestination, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
+import { HdsNavDestination, HdsNavigationMenuContentOptions, HdsNavigationMenuItemOptions, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { CoreFeatures } from '../core/common/CoreFeatures';
+import { WindowLauncher } from '../core/common/harmony/WindowLauncher';
 import { NavigationBack } from '../core/common/NavigationBack';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
@@ -12,11 +15,12 @@ import { MailHtml } from '../core/common/mail/MailHtml';
 import { GraphMailService } from '../core/common/mail/GraphMailService';
 import { OAuthManager } from '../core/common/oauth/OAuthManager';
 import { Folders, MailAttachment, MailItem, MockData } from '../core/model/MailModels';
-import { MailDetailParams, ComposeParams } from '../core/common/RouteParams';
+import { MailDetailParams } from '../core/common/RouteParams';
 import { MailActions } from '../core/common/mail/MailActions';
 import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../core/common/SettingsStore';
 import { common } from '@kit.AbilityKit';
 import { AttachmentFiles } from '../core/common/mail/AttachmentFiles';
+import { ComposeRouteParams, MailQuoteHtml } from '../common/MailQuoteHtml';
 
 @Builder
 export function MailDetailBuilder() {
@@ -51,6 +55,53 @@ struct MailDetail {
   @State private starred: boolean = false;
   private starring: boolean = false;
   private visible: boolean = false;
+  @State private standalone: boolean = false;
+
+  private closeDetail(): void {
+    if (this.standalone) {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      context.terminateSelf();
+    } else {
+      NavigationBack.pop(this.pageInfos);
+    }
+  }
+
+  private async openReaderWindow(): Promise<void> {
+    if (!CoreFeatures.multiWindow || !this.found) return;
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const opened: boolean = await WindowLauncher.openReader(context, this.mail.accountId, this.mail.id, true);
+      if (!opened) {
+        this.getUIContext().getPromptAction().showToast({ message: '当前设备不支持独立窗口，已使用应用内分栏阅读' });
+      }
+    } catch (error) {
+      this.getUIContext().getPromptAction().showToast({ message: '无法打开独立阅读窗口' });
+    }
+  }
+
+  private readerMenu(): HdsNavigationMenuContentOptions {
+    const items: HdsNavigationMenuItemOptions[] = [];
+    if (CoreFeatures.multiWindow && this.found) {
+      items.push({
+        content: {
+          icon: $r('sys.symbol.square_and_pencil'),
+          label: '在新窗口阅读',
+          action: (): void => { this.openReaderWindow(); }
+        }
+      });
+    }
+    const menu: HdsNavigationMenuContentOptions = {
+      value: items,
+      maxCount: items.length > 0 ? items.length : 1
+    };
+    if (CoreFeatures.multiWindow && deviceInfo.deviceType === 'tablet' && this.found) {
+      menu.multiWindowEntryInAPPMenu = {
+        want: WindowLauncher.readWant(this.mail.accountId, this.mail.id, 'hds')
+      };
+      menu.maxCount = items.length + 1;
+    }
+    return menu;
+  }
 
   private async setStar(enabled: boolean): Promise<void> {
     if (this.starring) return;
@@ -229,11 +280,14 @@ struct MailDetail {
     const quoted: string = mode === 'reply' ?
       `\n\n--- 原邮件 ---\n${this.mail.fromName} 写道：\n${this.mail.body}` :
       `\n\n--- 转发邮件 ---\n发件人：${this.mail.fromName} <${this.mail.fromAddr}>\n时间：${this.mail.dateText}\n\n${this.mail.body}`;
-    const p: ComposeParams = {
+    const quotedHtml: string = MailQuoteHtml.buildQuotedHtml(mode, this.mail.fromName,
+      this.mail.fromAddr, this.mail.dateText, this.mail.bodyHtml, this.mail.body);
+    const p: ComposeRouteParams = {
       subject: subject,
       accountId: this.mail.accountId,
       to: mode === 'reply' ? this.mail.fromAddr : '',
-      body: quoted
+      body: quoted,
+      bodyHtml: quotedHtml
     };
     this.pageInfos.pushPathByName('Compose', p);
   }
@@ -259,7 +313,7 @@ struct MailDetail {
       this.getUIContext().getPromptAction().showToast({
         message: !saved ? '已从服务器删除，请刷新本机缓存' : confirmed ? '已彻底删除' : '已移入已删除邮件'
       });
-      NavigationBack.pop(this.pageInfos);
+      this.closeDetail();
     } catch (_) {
       if (this.visible) this.getUIContext().getPromptAction().showToast({ message: '删除失败，请刷新后重试' });
     } finally {
@@ -423,7 +477,7 @@ struct MailDetail {
                   .width('100%')
                   .alignItems(HorizontalAlign.Start)
                   .padding(14)
-                  .backgroundEffect({ radius: 28, saturation: 1.4, color: '#26FFFFFF' })
+                  .backgroundColor($r('app.color.card_bg'))
                   .borderRadius(18)
                 }
 
@@ -511,6 +565,7 @@ struct MailDetail {
                   { left: 16, right: 16, top: 16, bottom: 16 })
                 .backgroundColor($r('app.color.card_bg'))
                 .borderRadius(18)
+                .clip(true)
               }
             }
             .width('100%')
@@ -527,7 +582,7 @@ struct MailDetail {
           })
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
-          .clip(false)
+          .clip(true)
         }
         .tabBar(new BottomTabBarStyle({
           normal: this.actionIcon($r('sys.symbol.arrowshape_turn_up_left'), $r('app.color.text_sec')),
@@ -594,17 +649,19 @@ struct MailDetail {
         backIcon: {
           icon: $r('sys.symbol.chevron_left'),
           label: '返回',
-          action: (): void => { NavigationBack.pop(this.pageInfos); }
+          action: (): void => { this.closeDetail(); }
         },
         title: {
           mainTitle: '邮件详情'
-        }
+        },
+        menu: this.readerMenu()
       }
     })
     .bindToScrollable([this.scroller])
     .onReady((ctx: NavDestinationContext) => {
       const p = ctx.pathInfo.param as MailDetailParams;
       if (p) {
+        this.standalone = p.standalone === true;
         this.loadMail(p.mailId, p.onChanged);
         this.loadInlineImages();
         if (!this.attachments.length) this.loadAttachments();
@@ -613,6 +670,9 @@ struct MailDetail {
     .onShown(() => { this.visible = true; })
     .onHidden(() => { this.visible = false; })
     .onWillDisappear(() => { this.visible = false; })
-    .onBackPressed((): boolean => NavigationBack.pop(this.pageInfos))
+    .onBackPressed((): boolean => {
+      this.closeDetail();
+      return true;
+    })
   }
 }

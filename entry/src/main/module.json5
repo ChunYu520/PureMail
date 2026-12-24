@@ -45,6 +45,23 @@
             ]
           }
         ]
+      },
+      {
+        "name": "MailWindowAbility",
+        "srcEntry": "./ets/entryability/MailWindowAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:puremail_icon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "multiton",
+        "supportWindowMode": [
+          "fullscreen",
+          "split",
+          "floating"
+        ],
+        "continuable": false
       }
     ],
     "extensionAbilities": [
@@ -65,6 +82,19 @@
             "resource": "$profile:backup_config"
           }
         ],
+      },
+      {
+        "name": "MailFormAbility",
+        "srcEntry": "./ets/core/harmony/form/MailFormAbility.ets",
+        "label": "$string:harmony_form_ability_label",
+        "description": "$string:harmony_form_ability_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config_personal"
+          }
+        ]
       }
     ]
   }

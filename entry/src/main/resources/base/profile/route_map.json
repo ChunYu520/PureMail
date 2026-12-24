@@ -51,6 +51,11 @@
       "buildFunction": "AboutBuilder"
     },
     {
+      "name": "DeveloperSettings",
+      "pageSourceFile": "src/main/ets/pages/DeveloperSettings.ets",
+      "buildFunction": "DeveloperSettingsBuilder"
+    },
+    {
       "name": "LegalDocument",
       "pageSourceFile": "src/main/ets/pages/LegalDocument.ets",
       "buildFunction": "LegalDocumentBuilder"

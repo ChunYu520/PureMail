@@ -9,6 +9,10 @@ import { AccountStore } from '../core/common/AccountStore';
 import { common } from '@kit.AbilityKit';
 import { NotificationService } from '../core/common/NotificationService';
 import { AccountAvatar } from '../components/AccountAvatar';
+import { CoreFeatures } from '../core/common/CoreFeatures';
+import { HarmonySettings } from '../core/common/harmony/HarmonySettings';
+import { FormHostPublisher } from '../core/common/harmony/FormHostPublisher';
+import { ComposeWindowPreference } from '../common/ComposeWindowPreference';
 
 interface SettingItem {
   title: string;
@@ -48,11 +52,42 @@ export struct SettingsPanel {
   private openFrame: number = -1;
   @State groups: SettingGroup[] = [];
   @State private notificationPermissionEnabled: boolean | undefined = undefined;
+  @State private cardShowSensitive: boolean = false;
+  @State private cardAccountOnly: boolean = false;
+  @State private composeNewWindow: boolean = false;
   private requestingNotificationPermission: boolean = false;
 
   aboutToAppear(): void {
+    this.cardShowSensitive = HarmonySettings.cardShowSensitive;
+    this.cardAccountOnly = HarmonySettings.cardAccountId.length > 0;
+    this.composeNewWindow = ComposeWindowPreference.enabled;
     this.rebuild();
     this.refreshNotificationPermission();
+    if (CoreFeatures.forms) {
+      try {
+        const context = this.getUIContext().getHostContext() as common.Context;
+        HarmonySettings.init(context).then((): void => {
+          this.cardShowSensitive = HarmonySettings.cardShowSensitive;
+          this.cardAccountOnly = HarmonySettings.cardAccountId.length > 0;
+          this.rebuild();
+        }).catch((): void => {});
+      } catch (_) {}
+    }
+  }
+
+  private async updateCardPrivacy(showSensitive: boolean, accountOnly: boolean): Promise<void> {
+    const filterAccountId: string = accountOnly ? this.accountId : '';
+    this.cardShowSensitive = showSensitive;
+    this.cardAccountOnly = accountOnly;
+    try {
+      const context = this.getUIContext().getHostContext() as common.Context;
+      await HarmonySettings.init(context);
+      await HarmonySettings.setCardPrivacy(showSensitive, filterAccountId);
+      FormHostPublisher.schedule(context);
+      this.getUIContext().getPromptAction().showToast({ message: '桌面卡片设置已更新' });
+    } catch (error) {
+      this.getUIContext().getPromptAction().showToast({ message: '卡片设置保存失败，请重试' });
+    }
   }
 
   private async refreshNotificationPermission(): Promise<void> {
@@ -62,6 +97,54 @@ export struct SettingsPanel {
 
   private rebuild(): void {
     const sigCount: number = SettingsStore.signatures.length;
+    const mailItems: SettingItem[] = [
+      {
+        title: '同步设置',
+        icon: $r('sys.symbol.arrow_2_circlepath'),
+        rightText: SettingsStore.syncLabel(SettingsStore.syncInterval),
+        isToggle: false,
+        routeName: 'SyncSettings'
+      },
+      {
+        title: '签名管理',
+        icon: $r('sys.symbol.doc_plaintext_and_pencil'),
+        rightText: sigCount > 0 ? `${sigCount} 个签名` : '未设置',
+        isToggle: false,
+        routeName: 'SignatureSettings'
+      },
+      {
+        title: '邮件重点提取',
+        subtitle: '在本机提取摘要和待办事项',
+        icon: $r('sys.symbol.doc_plaintext_and_pencil'),
+        isToggle: true,
+        actionKey: 'mailInsights'
+      }
+    ];
+    if (CoreFeatures.multiWindow) {
+      mailItems.push({
+        title: '写信在新窗口打开',
+        subtitle: this.composeNewWindow ? '点击写信时打开独立窗口' : '点击写信时在当前页面打开',
+        icon: $r('sys.symbol.square_and_pencil'),
+        isToggle: true,
+        actionKey: 'composeNewWindow'
+      });
+    }
+    const cardItems: SettingItem[] = CoreFeatures.forms ? [
+      {
+        title: '显示详细内容',
+        subtitle: this.cardShowSensitive ? '重要卡片显示主题和发件人' : '仅显示数量，隐藏主题和发件人',
+        icon: $r('sys.symbol.envelope_badge_dot'),
+        isToggle: true,
+        actionKey: 'cardSensitive'
+      },
+      {
+        title: '仅显示当前账户',
+        subtitle: this.cardAccountOnly ? '卡片只统计当前账户' : '卡片汇总全部账户',
+        icon: $r('sys.symbol.person_2'),
+        isToggle: true,
+        actionKey: 'cardAccountOnly'
+      }
+    ] : [];
     this.groups = [
       {
         header: '账户偏好',
@@ -82,29 +165,7 @@ export struct SettingsPanel {
       },
       {
         header: '收发邮件',
-        items: [
-          {
-            title: '同步设置',
-            icon: $r('sys.symbol.arrow_2_circlepath'),
-            rightText: SettingsStore.syncLabel(SettingsStore.syncInterval),
-            isToggle: false,
-            routeName: 'SyncSettings'
-          },
-          {
-            title: '签名管理',
-            icon: $r('sys.symbol.doc_plaintext_and_pencil'),
-            rightText: sigCount > 0 ? `${sigCount} 个签名` : '未设置',
-            isToggle: false,
-            routeName: 'SignatureSettings'
-          },
-          {
-            title: '邮件重点提取',
-            subtitle: '在本机提取摘要和待办事项',
-            icon: $r('sys.symbol.doc_plaintext_and_pencil'),
-            isToggle: true,
-            actionKey: 'mailInsights'
-          }
-        ]
+        items: mailItems
       },
       {
         header: '通知',
@@ -135,6 +196,10 @@ export struct SettingsPanel {
             routeName: 'ThemeSettings'
           }
         ]
+      },
+      {
+        header: '桌面卡片',
+        items: cardItems
       },
       {
         header: '存储与支持',
@@ -336,7 +401,43 @@ export struct SettingsPanel {
   private switchValue(item: SettingItem): boolean {
     if (item.actionKey === 'showHomeAccounts') return this.showHomeAccounts;
     if (item.actionKey === 'mailInsights') return this.insightsEnabled;
+    if (item.actionKey === 'cardSensitive') return this.cardShowSensitive;
+    if (item.actionKey === 'cardAccountOnly') return this.cardAccountOnly;
+    if (item.actionKey === 'composeNewWindow') return this.composeNewWindow;
     return this.notifyOn;
+  }
+
+  private async updateComposeNewWindow(enabled: boolean): Promise<void> {
+    this.composeNewWindow = enabled;
+    try {
+      const context = this.getUIContext().getHostContext() as common.Context;
+      await ComposeWindowPreference.setEnabled(context, enabled);
+      this.getUIContext().getPromptAction().showToast({
+        message: enabled ? '写信将在新窗口打开' : '写信将在当前页面打开'
+      });
+    } catch (error) {
+      this.getUIContext().getPromptAction().showToast({ message: '设置保存失败，请重试' });
+    }
+  }
+
+  private applyToggle(item: SettingItem, enabled: boolean): void {
+    if (enabled === this.switchValue(item)) return;
+    // Toggle itself animates the thumb; do not wrap the whole settings list in
+    // animateTo or rebuild groups here, otherwise the entire row flashes.
+    this.changeToggle(item, enabled);
+  }
+
+  private rowSubtitle(item: SettingItem): string {
+    if (item.actionKey === 'cardSensitive') {
+      return this.cardShowSensitive ? '重要卡片显示主题和发件人' : '仅显示数量，隐藏主题和发件人';
+    }
+    if (item.actionKey === 'cardAccountOnly') {
+      return this.cardAccountOnly ? '卡片只统计当前账户' : '卡片汇总全部账户';
+    }
+    if (item.actionKey === 'composeNewWindow') {
+      return this.composeNewWindow ? '点击写信时打开独立窗口' : '点击写信时在当前页面打开';
+    }
+    return item.subtitle ?? '';
   }
 
   private changeToggle(item: SettingItem, enabled: boolean): void {
@@ -347,6 +448,16 @@ export struct SettingsPanel {
       this.onNotifyToggle(enabled);
     } else if (item.actionKey === 'mailInsights') {
       SettingsStore.setMailInsightsEnabled(enabled);
+    } else if (item.actionKey === 'cardSensitive') {
+      this.updateCardPrivacy(enabled, this.cardAccountOnly);
+    } else if (item.actionKey === 'cardAccountOnly') {
+      if (enabled && this.accountId.length === 0) {
+        this.getUIContext().getPromptAction().showToast({ message: '请先添加并选择邮箱账户' });
+        return;
+      }
+      this.updateCardPrivacy(this.cardShowSensitive, enabled);
+    } else if (item.actionKey === 'composeNewWindow') {
+      this.updateComposeNewWindow(enabled);
     }
   }
 
@@ -367,8 +478,8 @@ export struct SettingsPanel {
           Text('需在系统设置中允许通知')
             .fontSize(13)
             .fontColor($r('app.color.text_sec'))
-        } else if (item.subtitle) {
-          Text(item.subtitle)
+        } else if (this.rowSubtitle(item).length > 0) {
+          Text(this.rowSubtitle(item))
             .fontSize(13)
             .fontColor($r('app.color.text_sec'))
         }
@@ -379,7 +490,7 @@ export struct SettingsPanel {
         Toggle({ type: ToggleType.Switch, isOn: this.switchValue(item) })
           .selectedColor(this.accentColor)
           .accessibilityText(item.title)
-          .onChange((enabled: boolean): void => { this.changeToggle(item, enabled); })
+          .onChange((enabled: boolean): void => { this.applyToggle(item, enabled); })
       } else if (item.actionKey !== 'clearCache') {
         if (item.rightText) {
           Text(item.rightText)
@@ -399,14 +510,12 @@ export struct SettingsPanel {
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
     .id('settings-row-' + item.title)
     .stateStyles({
-      pressed: { .backgroundColor($r('app.color.input_bg')) },
+      pressed: { .backgroundColor(item.isToggle ? $r('app.color.card_bg') : $r('app.color.input_bg')) },
       normal: { .backgroundColor($r('app.color.card_bg')) }
     })
     .onClick((): void => {
       if (item.isToggle) {
-        this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseInOut }, (): void => {
-          this.changeToggle(item, !this.switchValue(item));
-        });
+        this.applyToggle(item, !this.switchValue(item));
       } else {
         this.openItem(item);
       }

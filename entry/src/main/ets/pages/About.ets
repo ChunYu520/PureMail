@@ -110,6 +110,11 @@ struct About {
               }
               .width('100%')
               .constraintSize({ minHeight: 48 })
+              .gesture(TapGesture({ count: 3 }).onAction((): void => {
+                if (row[0] === '版本' && this.versionText.length > 0) {
+                  this.pageInfos.pushPathByName('DeveloperSettings', null);
+                }
+              }))
             }, (row: string[]) => row[0])
           }
           .width('100%')

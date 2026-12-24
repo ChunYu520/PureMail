@@ -7,10 +7,10 @@
   "share": false,
   "dragDrop": false,
   "adaptiveLayout": true,
-  "multiWindow": false,
-  "forms": false,
+  "multiWindow": true,
+  "forms": true,
   "liveView": false,
-  "hdsVisual": false,
+  "hdsVisual": true,
   "shortcuts": false,
   "continuation": false,
   "antiPeep": false,
@@ -18,6 +18,6 @@
   "snooze": false,
   "privacyWindow": false,
   "smartScan": false,
-  "remoteCamera": false,
+  "remoteCamera": true,
   "intents": false
 }

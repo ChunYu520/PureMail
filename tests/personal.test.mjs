@@ -13,6 +13,13 @@ globalThis.testUtil = {
   Base64Helper:class {decodeSync(value){return Buffer.from(value,'base64url')}},
   TextDecoder:class {decodeToString(bytes){return bytes.toString('utf8')}}
 }
+const prefValues=new Map()
+const prefStore={
+  getSync:(key,initial)=>prefValues.get(key)??initial,
+  putSync:(key,value)=>prefValues.set(key,value),
+  flush:async()=>{}
+}
+globalThis.testPreferences={getPreferences:async()=>prefStore}
 globalThis.io = {
   http: {
     RequestMethod: {PATCH:'PATCH', POST:'POST', DELETE:'DELETE'}, HttpDataType:{STRING:1},
@@ -39,7 +46,7 @@ registerHooks({
   },
   load(url,context,next){
     if(url.startsWith('fixture:')) return {format:'module',shortCircuit:true,source:
-      'export const {http,AccountStore}=globalThis.io; export const image={},util=globalThis.testUtil,cryptoFramework={},workScheduler={},SettingsStore={},NotificationService={},common={},Want={},wantAgent={},notificationManager={}'}
+      'export const {http,AccountStore}=globalThis.io; export const preferences=globalThis.testPreferences,image={},util=globalThis.testUtil,cryptoFramework={},workScheduler={},SettingsStore={},NotificationService={},common={},Want={},wantAgent={},notificationManager={}'}
     if(url.endsWith('.ets')) return {format:'module',shortCircuit:true,source:
       stripTypeScriptTypes(read(new URL(url)),{mode:'transform'})}
     return next(url,context)
@@ -73,12 +80,18 @@ beforeEach(()=>{
 })
 test('personal identity, permissions and flags',()=>{
   assert.equal(Product.bundle,'com.yuki.puremail')
-  assert.deepEqual(Object.keys(CoreFeatures).filter(k=>CoreFeatures[k]),['adaptiveLayout'])
+  assert.deepEqual(Object.keys(CoreFeatures).filter(k=>CoreFeatures[k]),['adaptiveLayout','multiWindow','forms','hdsVisual','remoteCamera'])
   const config=OAuthProviders.byKey('outlook')
   assert.equal(OAuthProviders.REDIRECT_URI,'http://localhost:53682/')
   assert.ok(!config.scopes.some(s=>s.includes('Calendars')))
   assert.equal(OAuthProviders.acceptsToken('a','microsoft','international'),false)
-  assert.doesNotMatch(read('entry/src/main/module.json5')+read('entry/src/main/resources/base/profile/route_map.json'),/PRIVACY_WINDOW|TodayMeetings|form_config|Calendars.Read/)
+  const manifest=read('entry/src/main/module.json5')
+  assert.match(manifest,/\$profile:form_config_personal/)
+  assert.match(manifest,/MailWindowAbility/)
+  assert.doesNotMatch(manifest+read('entry/src/main/resources/base/profile/route_map.json'),/PRIVACY_WINDOW|TodayMeetings|form_config\.json|Calendars\.Read/)
+  const profile=JSON.parse(read('entry/src/main/resources/base/profile/form_config_personal.json'))
+  assert.equal(profile.forms.length,3)
+  assert.ok(profile.forms.every(f=>f.src==='./ets/card/PureMailCard.ets'))
 })
 test('delayed PATCH, quick return, reopen and cross-account counts',async()=>{
   const gate=Promise.withResolvers()
@@ -192,4 +205,61 @@ test('phone and tablet use the same original sidebar breakpoint',async()=>{
   assert.equal(AdaptiveLayout.classify(599),'compact')
   assert.equal(AdaptiveLayout.classify(600),'medium')
   assert.equal(AdaptiveLayout.classify(1100),'expanded')
+})
+
+test('version triple tap opens developer settings and login has no tap delay',()=>{
+  const pages='entry/src/main/ets/pages/'
+  const routes=JSON.parse(read('entry/src/main/resources/base/profile/route_map.json')).routerMap
+  assert.ok(routes.some(r=>r.name==='DeveloperSettings' && r.buildFunction==='DeveloperSettingsBuilder'))
+  assert.match(read(pages+'About.ets'),/TapGesture\(\{ count: 3 \}\)[\s\S]*?row\[0\] === '版本'[\s\S]*?pushPathByName\('DeveloperSettings'/)
+  const login=read(pages+'AddAccount.ets')
+  assert.doesNotMatch(login,/LoginTaps|loginTaps|TapGesture/)
+  assert.match(login,/DeveloperPreference.enterpriseLogin\(context\)/)
+  assert.match(login,/OAuthManager.prepare\(work \? OAuthProviders.WORK_LOGIN : 'outlook'/)
+})
+test('enterprise registration defaults off, persists and rolls back on save failure',async()=>{
+  const {DeveloperPreference:p}=await load('common/DeveloperPreference')
+  prefValues.clear()
+  assert.equal(await p.enterpriseLogin({}),false)
+  await p.setEnterpriseLogin({},true)
+  assert.equal(await p.enterpriseLogin({}),true)
+  const flush=prefStore.flush
+  prefStore.flush=async()=>{throw Error('disk')}
+  try {
+    await assert.rejects(p.setEnterpriseLogin({},false))
+    assert.equal(await p.enterpriseLogin({}),true)
+  } finally {prefStore.flush=flush}
+  await p.setEnterpriseLogin({},false)
+  assert.equal(await p.enterpriseLogin({}),false)
+})
+test('work login uses the requested registration for authorization, exchange and refresh only',async()=>{
+  const {OAuthClient}=await load('core/common/oauth/OAuthClient')
+  const clientId='4963b30a-3c71-419e-9111-bea180b130c5'
+  const config=OAuthProviders.byKey(OAuthProviders.WORK_LOGIN)
+  const personal=OAuthProviders.byKey('outlook')
+  assert.notEqual(personal.clientId,clientId)
+  assert.deepEqual(config.scopes,personal.scopes)
+  assert.equal(CoreFeatures.organization,false)
+  const redirect=OAuthProviders.REDIRECT_URI
+  const auth=new URL(OAuthClient.buildAuthUrl(config,redirect,'state','challenge','',false))
+  assert.equal(auth.searchParams.get('client_id'),clientId)
+  assert.equal(auth.searchParams.get('redirect_uri'),redirect)
+  assert.equal(auth.pathname,'/organizations/oauth2/v2.0/authorize')
+  const claims=Buffer.from(JSON.stringify({preferred_username:'work@example.invalid'})).toString('base64url')
+  respond=async()=>({responseCode:200,result:JSON.stringify({
+    access_token:'test',refresh_token:'refresh',id_token:'x.'+claims+'.y'
+  })})
+  const result=await OAuthManager.complete({config,redirectUri:redirect,state:'state',verifier:'test'},
+    redirect+'?state=state&code=fixture')
+  token=result.token
+  assert.equal(token.provider,OAuthProviders.WORK_LOGIN)
+  token.expiresAt=0
+  await OAuthManager.getAccessToken(MockData.accounts[0])
+  assert.equal(requests.length,2)
+  for(const req of requests){
+    assert.equal(req.url,'https://login.microsoftonline.com/organizations/oauth2/v2.0/token')
+    assert.equal(new URLSearchParams(req.extraData).get('client_id'),clientId)
+  }
+  assert.equal(token.provider,OAuthProviders.WORK_LOGIN)
+  assert.equal(OAuthProviders.byKey('outlook').clientId,personal.clientId)
 })

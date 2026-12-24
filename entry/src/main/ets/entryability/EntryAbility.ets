@@ -11,6 +11,11 @@ import { SettingsStore } from '../core/common/SettingsStore';
 import { MockData } from '../core/model/MailModels';
 import { MailEvents } from '../core/common/MailEvents';
 import { MailSync } from '../core/common/mail/MailSync';
+import { CoreFeatures } from '../core/common/CoreFeatures';
+import { HarmonySettings } from '../core/common/harmony/HarmonySettings';
+import { WindowPresence } from '../core/common/harmony/WindowPresence';
+import { FormHostPublisher } from '../core/common/harmony/FormHostPublisher';
+import { ComposeWindowPreference } from '../common/ComposeWindowPreference';
 
 const DOMAIN = 0x0000;
 
@@ -32,12 +37,21 @@ export default class EntryAbility extends UIAbility {
     // page uses it to discard any page stack restored by the UI framework.
     AppStorage.setOrCreate('puremail_launch_tick', Date.now());
     AppStorage.setOrCreate('puremail_current_folder', 'inbox');
-    this.settingsReady = SettingsStore.init(this.context).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, 'testTag', 'SettingsStore init fail: %{public}s', JSON.stringify(err));
+    this.settingsReady = Promise.all([
+      SettingsStore.init(this.context).catch((err: BusinessError) => {
+        hilog.error(DOMAIN, 'testTag', 'SettingsStore init fail: %{public}s', JSON.stringify(err));
+      }),
+      ComposeWindowPreference.init(this.context).catch((err: BusinessError) => {
+        hilog.error(DOMAIN, 'testTag', 'ComposeWindowPreference init fail: %{public}s', JSON.stringify(err));
+      })
+    ]).then((): void => {});
+    HarmonySettings.init(this.context).catch((error: Error): void => {
+      hilog.info(DOMAIN, 'testTag', 'HarmonySettings init fail: %{public}s', error.message);
     });
     AccountStore.init(this.context).then((): void => {
       // Real accounts are merged into the now-empty list by AccountStore.
       MockData.clearDemoData();
+      if (CoreFeatures.forms) FormHostPublisher.schedule(this.context);
     }).catch((err: BusinessError) => {
       hilog.error(DOMAIN, 'testTag', 'AccountStore init fail: %{public}s', JSON.stringify(err));
     });
@@ -46,6 +60,7 @@ export default class EntryAbility extends UIAbility {
   onDestroy(): void {
     AppUpdate.foreground = false;
     this.inForeground = false;
+    WindowPresence.leave('main');
     MailSync.stopForegroundPolling();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
   }
@@ -91,12 +106,14 @@ export default class EntryAbility extends UIAbility {
     ProductLifecycle.resume();
     AppUpdate.foreground = true;
     this.inForeground = true;
+    WindowPresence.enter('main');
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
     AppStorage.set('puremail_foreground_tick', Date.now());
-    Promise.all([this.settingsReady, AccountStore.init(this.context)]).then((): void => {
+    Promise.all([this.settingsReady, AccountStore.init(this.context),
+      HarmonySettings.init(this.context)]).then((): void => {
       MockData.clearDemoData();
       MailSync.configureBackgroundSync();
-      if (this.inForeground) MailSync.startForegroundPolling();
+      if (CoreFeatures.forms) FormHostPublisher.schedule(this.context);
     }).catch((error: Error): void => {
       hilog.error(DOMAIN, 'testTag', 'Foreground sync setup failed: %{public}s', error.message);
     });
@@ -115,6 +132,7 @@ export default class EntryAbility extends UIAbility {
     ProductLifecycle.suspend();
     AppUpdate.foreground = false;
     this.inForeground = false;
+    WindowPresence.leave('main');
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
     MailSync.stopForegroundPolling();
   }

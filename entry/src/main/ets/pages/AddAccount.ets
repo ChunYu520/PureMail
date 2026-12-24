@@ -7,6 +7,8 @@ import { SafeArea } from '../core/common/SafeArea';
 import { AuthType, MailAccount, MockData, ProviderPreset } from '../core/model/MailModels';
 import { AccountStore } from '../core/common/AccountStore';
 import { OAuthManager } from '../core/common/oauth/OAuthManager';
+import { OAuthProviders } from '../core/common/oauth/OAuthProviders';
+import { DeveloperPreference } from '../common/DeveloperPreference';
 import { OAuthException, OAuthErrorKind, OAuthFlow, OAuthLoginResult } from '../core/common/oauth/OAuthModels';
 import { OAuthWebLogin } from '../components/OAuthWebLogin';
 import { MailSync } from '../core/common/mail/MailSync';
@@ -33,6 +35,7 @@ struct AddAccount {
   @State oauthWebUrl: string = '';
   @State oauthRedirectUri: string = '';
   private oauthFlow: OAuthFlow | null = null;
+  private loginGeneration: number = 0;
   private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
@@ -40,6 +43,7 @@ struct AddAccount {
   }
 
   aboutToDisappear(): void {
+    this.loginGeneration++;
     this.oauthWebVisible = false;
     this.oauthFlow = null;
   }
@@ -65,8 +69,16 @@ struct AddAccount {
     this.oauthBusy = true;
     this.oauthError = '';
     this.oauthStage = '正在打开 Microsoft 登录…';
+    const generation = ++this.loginGeneration;
     try {
-      const flow: OAuthFlow = await OAuthManager.prepare('outlook', loginHint, freshSignIn);
+      const context = this.getUIContext().getHostContext();
+      if (!context) throw new Error('无法读取登录设置');
+      const work = await DeveloperPreference.enterpriseLogin(context);
+      if (generation !== this.loginGeneration) return;
+      if (work) this.oauthStage = '正在打开 Microsoft 工作或学校账户登录…';
+      const flow: OAuthFlow = await OAuthManager.prepare(work ? OAuthProviders.WORK_LOGIN : 'outlook',
+        loginHint, freshSignIn);
+      if (generation !== this.loginGeneration) return;
       this.oauthFlow = flow;
       this.oauthWebUrl = flow.authUrl;
       this.oauthRedirectUri = flow.redirectUri;
@@ -74,7 +86,7 @@ struct AddAccount {
       this.oauthBusy = true;
       this.oauthStage = '请在应用内完成登录…';
     } catch (error) {
-      this.failOAuth(error);
+      if (generation === this.loginGeneration) this.failOAuth(error);
     }
   }
 
@@ -104,7 +116,7 @@ struct AddAccount {
   }
 
   private async finishOAuth(result: OAuthLoginResult): Promise<void> {
-    if (result.provider !== 'microsoft') {
+    if (result.provider !== OAuthProviders.MICROSOFT && result.provider !== OAuthProviders.WORK_LOGIN) {
       throw new OAuthException(OAuthErrorKind.Provider, '仅支持 Microsoft 账号登录。');
     }
     this.emailAddr = result.email;
@@ -349,7 +361,8 @@ struct AddAccount {
           OAuthWebLogin({
             authUrl: this.oauthWebUrl,
             redirectUri: this.oauthRedirectUri,
-            providerLabel: this.preset.label,
+            providerLabel: this.oauthFlow?.provider === OAuthProviders.WORK_LOGIN ?
+              'Microsoft 工作或学校账户' : this.preset.label,
             onCallback: (url: string): void => {
               this.handleOAuthCallback(url);
             },

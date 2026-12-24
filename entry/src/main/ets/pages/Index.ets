@@ -3,7 +3,15 @@ import { AdaptiveLayout } from '../core/common/harmony/AdaptiveLayout';
 import { NotificationService } from '../core/common/NotificationService';
 import { AppUpdate } from '../core/common/AppUpdate';
 import { AccentColors } from '../core/common/AccentColors';
-import { BlurStrategy, HdsNavigation, HdsNavigationTitleMode, HdsSideBar, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { BlurStrategy, HdsNavigation, HdsNavigationMenuContentOptions, HdsNavigationMenuItemOptions, HdsNavigationTitleMode, HdsSideBar, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
+import { Want, common } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { CoreFeatures } from '../core/common/CoreFeatures';
+import { WindowLauncher } from '../core/common/harmony/WindowLauncher';
+import { FormHostPublisher } from '../core/common/harmony/FormHostPublisher';
+import { VisualService } from '../core/common/harmony/VisualService';
+import { ComposeParams } from '../core/common/RouteParams';
+import { ComposeWindowPreference } from '../common/ComposeWindowPreference';
 import { GlassMaterial } from '../common/GlassMaterial';
 import { CapsuleSegmentButtonV2, ColorMetrics, display, LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier } from '@kit.ArkUI';
 import { SettingsPanel } from './Settings';
@@ -43,6 +51,8 @@ struct Index {
   @State private agreementChecked: boolean = false;
   @State showSettings: boolean = false;
   @State private viewportWidth: number = 0;
+  @State private viewportHeight: number = 0;
+  @State private hdsMultiWindowVisible: boolean = false;
   @State showSettingsDetail: boolean = false;
   @State storeError: string = '';
   @State hasMicrosoftAccount: boolean = false;
@@ -170,6 +180,11 @@ struct Index {
   private onMailVersion(): void {
     const previousAccountId: string = this.activeAccountId;
     this.syncAccountSession();
+    if (CoreFeatures.forms) {
+      try {
+        FormHostPublisher.schedule(this.getUIContext().getHostContext() as common.Context);
+      } catch (_) {}
+    }
     if (this.activeAccountId !== previousAccountId) {
       this.pageInfos.clear();
       this.resetHomeEntry();
@@ -213,6 +228,7 @@ struct Index {
         item.symbol !== this.folders[i].symbol)) {
       this.folders = folders;
     }
+    if (this.viewportWidth > 0) this.refreshHdsEntry(this.viewportWidth, this.viewportHeight);
   }
 
   private async initializeAccountState(): Promise<void> {
@@ -231,9 +247,11 @@ struct Index {
       this.termsAccepted = SettingsStore.welcomeAccepted;
       this.storeReady = true;
       this.checkMarketUpdate();
+      if (CoreFeatures.forms) FormHostPublisher.schedule(context);
       if (this.hasMicrosoftAccount) {
         await this.openNotificationInbox();
         await this.refreshCurrentMailbox();
+        if (CoreFeatures.forms) FormHostPublisher.schedule(context);
       }
     } catch (error) {
       this.storeReady = false;
@@ -265,7 +283,8 @@ struct Index {
     } else {
       this.materialLevel = hdsMaterial.MaterialLevel.EXQUISITE;
     }
-    animateTo({ curve: Curve.EaseOut, duration: 400 }, () => {
+    animateTo({ curve: Curve.EaseOut,
+      duration: CoreFeatures.hdsVisual ? VisualService.motionMs(400) : 400 }, () => {
       this.pageIn = true;
     });
     this.initializeAccountState();
@@ -276,6 +295,101 @@ struct Index {
     const d: display.Display = display.getDefaultDisplaySync();
     const wVp: number = d.width / d.densityPixels;
     return wVp >= AdaptiveLayout.MEDIUM_MIN_VP;
+  }
+
+  private refreshHdsEntry(width: number, height: number): void {
+    const landscape: boolean = width > height && width >= 600;
+    this.hdsMultiWindowVisible = CoreFeatures.multiWindow && this.hasMicrosoftAccount &&
+      deviceInfo.deviceType === 'tablet' && landscape;
+  }
+
+  private composeWindowWant(): Want {
+    return WindowLauncher.composeWant(this.activeAccountId, '', 'hds');
+  }
+
+  private async openNewComposeWindow(): Promise<void> {
+    if (!this.hasMicrosoftAccount) {
+      this.requestFirstConnection();
+      return;
+    }
+    try {
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const opened: boolean = await WindowLauncher.openCompose(context, this.activeAccountId, '', true);
+      if (!opened) {
+        const composeParams: ComposeParams = {
+          subject: '',
+          accountId: this.activeAccountId,
+          freshCompose: true
+        };
+        this.pageInfos.pushPathByName('Compose', composeParams);
+        this.getUIContext().getPromptAction().showToast({ message: '当前设备不支持独立窗口，已转为应用内分栏' });
+      }
+    } catch (error) {
+      this.getUIContext().getPromptAction().showToast({ message: '无法打开新窗口' });
+    }
+  }
+
+  private navigationMenu(): HdsNavigationMenuContentOptions {
+    const items: HdsNavigationMenuItemOptions[] = this.hasMicrosoftAccount ? [
+      {
+        content: {
+          icon: $r('sys.symbol.arrow_2_circlepath'),
+          action: (): void => {
+            this.syncNow();
+          }
+        }
+      },
+      {
+        content: {
+          icon: $r('sys.symbol.magnifyingglass'),
+          label: '搜索',
+          action: (): void => {
+            this.searchTick = this.searchTick + 1;
+          }
+        }
+      },
+      {
+        content: {
+          icon: $r('sys.symbol.checkmark_circle'),
+          label: '全部标为已读',
+          action: (): void => { this.markAllRead(); }
+        }
+      },
+      {
+        content: {
+          icon: $r('sys.symbol.envelope_badge_dot'),
+          label: this.onlyUnread ? '显示全部邮件' : '仅看未读',
+          action: (): void => { this.toggleOnlyUnread(); }
+        }
+      },
+      {
+        content: {
+          icon: $r('sys.symbol.gearshape'),
+          label: '设置',
+          action: (): void => {
+            this.showSideBar = false;
+            this.showSettings = true;
+          }
+        }
+      }
+    ] : [];
+    if (this.hasMicrosoftAccount && CoreFeatures.multiWindow) {
+      items.push({
+        content: {
+          icon: $r('sys.symbol.square_and_pencil'),
+          label: '新窗口写信',
+          action: (): void => { this.openNewComposeWindow(); }
+        }
+      });
+    }
+    const menu: HdsNavigationMenuContentOptions = {
+      value: items,
+      maxCount: this.hdsMultiWindowVisible ? 3 : 2
+    };
+    if (this.hdsMultiWindowVisible && this.activeAccountId.length > 0) {
+      menu.multiWindowEntryInAPPMenu = { want: this.composeWindowWant() };
+    }
+    return menu;
   }
 
   private unreadText(tick: number): string {
@@ -658,7 +772,13 @@ struct Index {
           });
         },
         onOpenMail: (id: string): void => { this.openMail(id); },
-        onCompose: (): void => { this.pageInfos.pushPathByName('Compose', null); },
+        onCompose: (): void => {
+          if (CoreFeatures.multiWindow && ComposeWindowPreference.enabled) {
+            this.openNewComposeWindow();
+          } else {
+            this.pageInfos.pushPathByName('Compose', null);
+          }
+        },
         onAddAccount: (): void => {
           this.pageInfos.pushPathByName('AddAccount', null, (): void => {
             this.sidebarTick = this.sidebarTick + 1;
@@ -808,52 +928,7 @@ struct Index {
             }
           }
         },
-        menu: {
-          value: this.hasMicrosoftAccount ? [
-            {
-              content: {
-                icon: $r('sys.symbol.arrow_2_circlepath'),
-                action: (): void => {
-                  this.syncNow();
-                }
-              }
-            },
-            {
-              content: {
-                icon: $r('sys.symbol.magnifyingglass'),
-                label: '搜索',
-                action: (): void => {
-                  this.searchTick = this.searchTick + 1;
-                }
-              }
-            },
-            {
-              content: {
-                icon: $r('sys.symbol.checkmark_circle'),
-                label: '全部标为已读',
-                action: (): void => { this.markAllRead(); }
-              }
-            },
-            {
-              content: {
-                icon: $r('sys.symbol.envelope_badge_dot'),
-                label: this.onlyUnread ? '显示全部邮件' : '仅看未读',
-                action: (): void => { this.toggleOnlyUnread(); }
-              }
-            },
-            {
-              content: {
-                icon: $r('sys.symbol.gearshape'),
-                label: '设置',
-                action: (): void => {
-                  this.showSideBar = false;
-                  this.showSettings = true;
-                }
-              }
-            }
-          ] : [],
-          maxCount: 2
-        }
+        menu: this.navigationMenu()
       }
     })
     .mode(this.hasMicrosoftAccount ? NavigationMode.Auto : NavigationMode.Stack)
@@ -865,7 +940,10 @@ struct Index {
     .height('100%')
     .onAreaChange((_oldArea: Area, area: Area): void => {
       const width: number = Number(area.width);
+      const height: number = Number(area.height);
       if (Number.isFinite(width) && width > 0) this.viewportWidth = width;
+      if (Number.isFinite(height) && height > 0) this.viewportHeight = height;
+      if (this.viewportWidth > 0) this.refreshHdsEntry(this.viewportWidth, this.viewportHeight);
     })
     .backgroundColor(Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
