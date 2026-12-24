@@ -739,9 +739,9 @@ struct Index {
         blurStrategy: BlurStrategy.ENABLE,
         scrollEffectOpts: {
           enableScrollEffect: true,
-          // HDS immersive gradient blur: strongest at the top of the header and
-          // fading to transparent toward the bottom, with a soft edge below it.
-          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+          // HDS gradient blur fades top -> bottom: frosted glass behind the
+          // title row, then a transparent gradient across the bottom builder.
+          scrollEffectType: ScrollEffectType.GRADIENT_BLUR,
           blurEffectiveStartOffset: LengthMetrics.vp(0),
           blurEffectiveEndOffset: LengthMetrics.vp(56)
         },
@@ -764,9 +764,9 @@ struct Index {
         scrollEffectStyle: {
           backgroundStyle: {
             backgroundColor: $r('app.color.frost_top'),
-            // Let the gradient fade continue a little below the header instead
-            // of ending in a hard edge at the segment bar.
-            maskExtraHeight: 32,
+            // Cover the whole bottom builder (account row 48 + segment 48) with
+            // the fade so it ends transparent below the segment bar.
+            maskExtraHeight: 96,
             blurRadius: 28
           },
           contentStyle: {
