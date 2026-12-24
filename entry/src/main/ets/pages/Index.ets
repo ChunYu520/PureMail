@@ -739,8 +739,11 @@ struct Index {
         blurStrategy: BlurStrategy.ENABLE,
         scrollEffectOpts: {
           enableScrollEffect: true,
-          // Keep the title blur inside the header, above the fixed search controls.
-          scrollEffectType: ScrollEffectType.GRADUAL_BLUR
+          // HDS immersive gradient blur: strongest at the top of the header and
+          // fading to transparent toward the bottom, with a soft edge below it.
+          scrollEffectType: ScrollEffectType.IMMERSIVE_GRADIENT_BLUR,
+          blurEffectiveStartOffset: LengthMetrics.vp(0),
+          blurEffectiveEndOffset: LengthMetrics.vp(56)
         },
         originalStyle: {
           backgroundStyle: {
@@ -761,7 +764,9 @@ struct Index {
         scrollEffectStyle: {
           backgroundStyle: {
             backgroundColor: $r('app.color.frost_top'),
-            maskExtraHeight: 0,
+            // Let the gradient fade continue a little below the header instead
+            // of ending in a hard edge at the segment bar.
+            maskExtraHeight: 32,
             blurRadius: 28
           },
           contentStyle: {
