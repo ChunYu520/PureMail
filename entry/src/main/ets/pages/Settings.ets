@@ -448,23 +448,15 @@ export struct SettingsPanel {
         .constraintSize({ maxWidth: 600 })
         .margin({ top: 4, bottom: 8 })
 
-      // Keep the identity visible on phones. Let it scroll away in short split windows.
-      if (this.panelHeight >= 560) {
-        Column() {
-          this.accountHeader()
-        }
-        .width('100%')
-        .constraintSize({ maxWidth: 600 })
-        .padding({ left: 20, right: 20, bottom: 4 })
-      }
+      // Keep the identity in the list itself so it scrolls with the settings
+      // rows instead of staying pinned above them.
       List() {
-        if (this.panelHeight < 560) {
-          ListItem() {
-            Column() {
-              this.accountHeader()
-            }
-            .width('100%')
+        ListItem() {
+          Column() {
+            this.accountHeader()
           }
+          .width('100%')
+          .padding({ bottom: 4 })
         }
         ForEach(this.groups, (group: SettingGroup) => {
           ListItem() {
