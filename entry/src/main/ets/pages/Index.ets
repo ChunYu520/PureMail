@@ -401,18 +401,15 @@ struct Index {
 
   @Builder
   private mailTitleBarBottomBuilder() {
-    // Account avatars on the left and the inbox segment on the right share one
-    // compact row instead of stacking two full-height rows in the header.
-    Row({ space: 10 }) {
+    Column() {
       if (this.hasMicrosoftAccount && this.showHomeAccounts) {
         AccountSwitcher({
           refreshTick: this.sidebarTick,
           accountId: this.activeAccountId,
+          showNames: true,
           onSwitchAccount: (id: string): void => { this.switchAccount(id); },
           onAddAccount: (): void => { this.pageInfos.pushPathByName('AddAccount', null); }
         })
-          // Room for two account avatars plus the add button before scrolling.
-          .constraintSize({ maxWidth: this.currentFolder === Folders.INBOX ? 152 : '100%' })
       }
       if (this.hasMicrosoftAccount && this.currentFolder === Folders.INBOX) {
         CapsuleSegmentButtonV2({
@@ -422,13 +419,11 @@ struct Index {
           enableStateAnimation: true,
           itemSelectedBackgroundColor: this.segmentSelectedColor
         })
-          .layoutWeight(1)
+          .width('100%')
           .height(44)
       }
     }
     .width('100%')
-    .height(48)
-    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -792,8 +787,8 @@ struct Index {
         },
         bottomBuilder: {
           builder: (): void => { this.mailTitleBarBottomBuilder(); },
-          height: this.hasMicrosoftAccount &&
-            (this.showHomeAccounts || this.currentFolder === Folders.INBOX) ? 48 : 0
+          height: this.hasMicrosoftAccount ?
+            (this.showHomeAccounts ? 48 : 0) + (this.currentFolder === Folders.INBOX ? 48 : 0) : 0
         },
         backIcon: {
           icon: new SymbolGlyphModifier(this.hasMicrosoftAccount ?
