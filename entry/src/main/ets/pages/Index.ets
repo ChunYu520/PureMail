@@ -764,9 +764,9 @@ struct Index {
         scrollEffectStyle: {
           backgroundStyle: {
             backgroundColor: $r('app.color.frost_top'),
-            // Cover the whole bottom builder (account row 48 + segment 48) with
-            // the fade so it ends transparent below the segment bar.
-            maskExtraHeight: 96,
+            // The mask already covers the title bar incl. the bottom builder;
+            // keep only a small soft edge below the segment bar.
+            maskExtraHeight: 8,
             blurRadius: 28
           },
           contentStyle: {
