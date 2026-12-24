@@ -1,7 +1,7 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { HdsNavigation, HdsNavigationMenuContentOptions,
   HdsNavigationTitleMode } from '@kit.UIDesignKit';
-import { PanelRoute } from '../common/NavigationBack';
+import { PanelRoute } from '../core/common/NavigationBack';
 
 function closeMenu(close: () => void): HdsNavigationMenuContentOptions {
   return {

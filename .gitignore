@@ -18,3 +18,12 @@
 *.pfx
 *.jks
 *.p7b
+
+/.core/
+/.local/
+/.stage-*/
+/entry/src/main/resources/*/element/harmony_*.json
+/entry/src/main/resources/base/profile/form_config*.json
+/entry/src/main/resources/base/profile/shortcuts_config.json
+/entry/src/main/ets/core/
+/entry/src/main/resources/rawfile/core/

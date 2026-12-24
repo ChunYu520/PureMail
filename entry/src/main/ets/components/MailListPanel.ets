@@ -1,14 +1,15 @@
+import { ReadPresentation } from '../common/ReadPresentation';
 import { GlassMaterial } from '../common/GlassMaterial';
-import { AccentColors } from '../common/AccentColors';
-import { SafeArea } from '../common/SafeArea';
-import { AiInsight, MailAi } from '../common/MailAi';
-import { FolderInfo, Folders, MailAccount, MailItem, MockData } from '../model/MailModels';
+import { AccentColors } from '../core/common/AccentColors';
+import { SafeArea } from '../core/common/SafeArea';
+import { AiInsight, MailAi } from '../core/common/MailAi';
+import { FolderInfo, Folders, MailAccount, MailItem, MockData } from '../core/model/MailModels';
 import { MailCard } from './MailCard';
 import { AiInsightCard } from './AiInsightCard';
-import { MailActions } from '../common/mail/MailActions';
-import { MailSync } from '../common/mail/MailSync';
-import { MailClassifier } from '../common/mail/MailClassifier';
-import { LocalMailAi } from '../common/mail/LocalMailAi';
+import { MailActions } from '../core/common/mail/MailActions';
+import { MailSync } from '../core/common/mail/MailSync';
+import { MailClassifier } from '../core/common/mail/MailClassifier';
+import { LocalMailAi } from '../core/common/mail/LocalMailAi';
 
 @Component
 export struct MailListPanel {
@@ -100,13 +101,7 @@ export struct MailListPanel {
       all = classified;
     }
     if (this.onlyUnread) {
-      const unread: MailItem[] = [];
-      for (let i = 0; i < all.length; i++) {
-        if (!all[i].isRead) {
-          unread.push(all[i]);
-        }
-      }
-      all = unread;
+      all = all.filter((mail: MailItem): boolean => !ReadPresentation.isRead(mail));
     }
     if (this.insightsEnabled) {
       for (const mail of all) mail.category = MailClassifier.category(mail);
@@ -169,7 +164,6 @@ export struct MailListPanel {
     const prompt = this.getUIContext().getPromptAction();
     try {
       const saved = await work();
-      this.reload();
       if (!saved) prompt.showToast({ message: '本机缓存更新失败，请重新同步' });
       else if (action === '归档' || action === '删除' || action === '彻底删除') {
         prompt.showToast({ message: action === '删除' ? '已移入已删除邮件' : '已' + action });
@@ -203,7 +197,7 @@ export struct MailListPanel {
   }
 
   private toggleUnread(m: MailItem): void {
-    const read = !m.isRead;
+    const read = !ReadPresentation.isRead(MockData.findMailById(m.id) ?? m);
     this.runAction(m, read ? '标为已读' : '标为未读', () => MailActions.setFlag(m, 'read', read));
   }
 
@@ -236,7 +230,6 @@ export struct MailListPanel {
       const saved: boolean = await MailSync.withMailboxWrite(this.moveAccountId,
         (): Promise<boolean> => MailActions.moveToFolder(mailId, folder.key));
       this.showMovePicker = false;
-      this.reload();
       this.getUIContext().getPromptAction().showToast({
         message: saved ? '已移动到「' + folder.label + '」' : '已在服务器移动，缓存将在下次同步更新'
       });
@@ -296,67 +289,78 @@ export struct MailListPanel {
     .height('100%')
   }
 
+  @Builder
+  private searchBar() {
+    Row({ space: 10 }) {
+      Row({ space: 6 }) {
+        SymbolGlyph($r('sys.symbol.magnifyingglass'))
+          .fontSize(15)
+          .fontColor([$r('app.color.text_sec')])
+        TextInput({ placeholder: '搜索主题、发件人或正文', text: this.searchQuery })
+          .onChange((v: string) => {
+            this.searchQuery = v;
+            this.listScroller.scrollEdge(Edge.Top);
+            this.reload();
+          })
+          .id('mailSearch')
+          .placeholderColor($r('app.color.text_weak'))
+          .fontColor($r('app.color.text_main'))
+          .fontSize(15)
+          .backgroundColor(Color.Transparent)
+          .padding(0)
+          .height(36)
+          .layoutWeight(1)
+      }
+      .layoutWeight(1)
+      .height(38)
+      .borderRadius(19)
+      .padding({ left: 14, right: 14 })
+      .backgroundColor($r('app.color.glass_fill'))
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { scale: 0.8 })
+      .systemMaterial(GlassMaterial.button())
+      .border({ width: 0.5, color: $r('app.color.input_border') })
+      .onAppear(() => { this.getUIContext().getFocusController().requestFocus('mailSearch'); })
+
+      Text('取消')
+        .height(44)
+        .fontSize(15)
+        .fontColor(this.accentColor)
+        .onClick(() => {
+          this.toggleSearch();
+        })
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 8, bottom: 4 })
+    .backgroundColor(Color.Transparent)
+  }
+
+  @Builder
+  private searchSummary() {
+    Row() {
+      Text((this.onlyUnread ? '仅看未读' : '搜索结果') + ' · ' + this.items.length + ' 封')
+        .fontSize(14)
+        .fontColor($r('app.color.text_sec'))
+        .layoutWeight(1)
+      if (this.onlyUnread) {
+        Button('显示全部', { type: ButtonType.Capsule })
+          .systemMaterial(GlassMaterial.button())
+          .buttonStyle(ButtonStyleMode.TEXTUAL)
+          .fontSize(14)
+          .height(44)
+          .onClick(() => { this.onClearUnread(); })
+      }
+    }
+    .padding({ left: 16, right: 8 })
+    .constraintSize({ minHeight: 40 })
+    .width('100%')
+    .backgroundColor($r('app.color.card_bg'))
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       Column() {
-        if (this.searchMode) {
-          Row({ space: 10 }) {
-            Row({ space: 6 }) {
-              SymbolGlyph($r('sys.symbol.magnifyingglass'))
-                .fontSize(15)
-                .fontColor([$r('app.color.text_sec')])
-              TextInput({ placeholder: '搜索主题、发件人或正文', text: this.searchQuery })
-                .onChange((v: string) => {
-                  this.searchQuery = v;
-                  this.listScroller.scrollToIndex(0);
-                  this.reload();
-                })
-                .id('mailSearch')
-                .placeholderColor($r('app.color.text_weak'))
-                .fontColor($r('app.color.text_main'))
-                .fontSize(15)
-                .backgroundColor(Color.Transparent)
-                .padding(0)
-                .height(36)
-                .layoutWeight(1)
-            }
-            .layoutWeight(1)
-            .height(38)
-            .borderRadius(19)
-            .padding({ left: 14, right: 14 })
-            .backgroundColor($r('app.color.input_bg'))
-            .onAppear(() => { this.getUIContext().getFocusController().requestFocus('mailSearch'); })
-
-            Text('取消')
-              .height(44)
-              .fontSize(15)
-              .fontColor(this.accentColor)
-              .onClick(() => {
-                this.toggleSearch();
-              })
-          }
-          .width('100%')
-          .padding({ left: 14, right: 14, top: 8, bottom: 4 })
-          .backgroundColor($r('app.color.card_bg'))
-        }
-        if (this.onlyUnread || this.searchQuery.trim().length > 0) {
-          Row() {
-            Text((this.onlyUnread ? '仅看未读' : '搜索结果') + ' · ' + this.items.length + ' 封')
-              .fontSize(14)
-              .fontColor($r('app.color.text_sec'))
-              .layoutWeight(1)
-            if (this.onlyUnread) {
-              Button('显示全部', { type: ButtonType.Capsule })
-                .systemMaterial(GlassMaterial.button())
-                .buttonStyle(ButtonStyleMode.TEXTUAL)
-                .fontSize(14)
-                .height(44)
-                .onClick(() => { this.onClearUnread(); })
-            }
-          }
-          .padding({ left: 16, right: 8 })
-          .constraintSize({ minHeight: 40 })
-          .width('100%')
+        if (!this.searchMode && this.onlyUnread) {
+          this.searchSummary()
         }
         Refresh({ refreshing: $$this.pulling }) {
           List({ scroller: this.listScroller }) {
@@ -396,6 +400,7 @@ export struct MailListPanel {
                 Row() {
                   MailCard({
                     mail: m,
+                    read: ReadPresentation.isRead(m),
                     showAccount: this.accountId === '' && MockData.accounts.length > 1,
                     onOpen: (id: string): void => { this.onOpenMail(id); }
                   })
@@ -413,7 +418,7 @@ export struct MailListPanel {
                   .backgroundColor(Color.Transparent)
                   .accessibilityText('更多邮件操作')
                   .bindMenu([
-                    { value: m.isRead ? '标为未读' : '标为已读', action: () => { this.toggleUnread(m); } },
+                    { value: ReadPresentation.isRead(m) ? '标为未读' : '标为已读', action: () => { this.toggleUnread(m); } },
                     { value: '移动', action: () => { this.openMovePicker(m); } },
                     { value: '归档', enabled: m.folder !== 'archive', action: () => { this.archiveMail(m); } },
                     { value: m.folder === 'trash' ? '彻底删除' : '删除', action: () => { this.deleteMail(m); } }
@@ -430,7 +435,7 @@ export struct MailListPanel {
                 } },
                 edgeEffect: SwipeEdgeEffect.Spring
               })
-            }, (m: MailItem) => `${m.accountId}-${m.id}-${m.isRead ? 1 : 0}-${m.isStarred ? 1 : 0}-${m.hasAttachment ? 1 : 0}-${m.category}`)
+            }, (m: MailItem) => `${m.accountId}-${m.id}-${ReadPresentation.isRead(m) ? 1 : 0}-${m.isStarred ? 1 : 0}-${m.hasAttachment ? 1 : 0}-${m.category}`)
             if (this.items.length === 0) {
               ListItem() {
                 Column({ space: 10 }) {
@@ -509,6 +514,10 @@ export struct MailListPanel {
           }
           .width('100%')
           .height('100%')
+          // The search bar floats over the list. Content starts below it, and
+          // scrolling still passes behind the frosted search field.
+          .contentStartOffset(this.searchMode ?
+            56 + (this.onlyUnread ? 44 : (this.searchQuery.trim().length > 0 ? 40 : 0)) : 0)
           .divider({ strokeWidth: 1, color: $r('app.color.divider_color'), startMargin: 68, endMargin: 16 })
           .scrollBar(BarState.Off)
           .chainAnimation(true)
@@ -529,6 +538,16 @@ export struct MailListPanel {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.card_bg'))
+
+      if (this.searchMode) {
+        Column() {
+          this.searchBar()
+          if (this.onlyUnread || this.searchQuery.trim().length > 0) {
+            this.searchSummary()
+          }
+        }
+        .width('100%')
+      }
 
       Stack({ alignContent: Alignment.Center }) {
         SymbolGlyph($r('sys.symbol.square_and_pencil'))
@@ -612,7 +631,7 @@ export struct MailListPanel {
           SymbolGlyph($r('sys.symbol.envelope_badge_dot'))
             .fontSize(20)
             .fontColor([Color.White])
-          Text(m.isRead ? '标未读' : '标已读')
+          Text(ReadPresentation.isRead(m) ? '标未读' : '标已读')
             .fontSize(10)
             .fontColor(Color.White)
         }

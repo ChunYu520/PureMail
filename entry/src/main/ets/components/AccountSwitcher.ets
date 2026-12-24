@@ -1,6 +1,6 @@
 import { GlassMaterial } from '../common/GlassMaterial';
-import { AccentColors } from '../common/AccentColors';
-import { MailAccount, MockData } from '../model/MailModels';
+import { AccentColors } from '../core/common/AccentColors';
+import { MailAccount, MockData } from '../core/model/MailModels';
 
 @Component
 export struct AccountSwitcher {

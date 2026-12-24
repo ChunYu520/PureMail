@@ -1,14 +1,14 @@
 import { GlassMaterial } from '../common/GlassMaterial';
-import { MailSync } from '../common/mail/MailSync';
+import { MailSync } from '../core/common/mail/MailSync';
 import { SettingsCard, settingsMenu } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { MailAccount, MockData } from '../model/MailModels';
-import { SettingsStore } from '../common/SettingsStore';
-import { AccountStore } from '../common/AccountStore';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { MailAccount, MockData } from '../core/model/MailModels';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { AccountStore } from '../core/common/AccountStore';
 import { common } from '@kit.AbilityKit';
-import { NotificationService } from '../common/NotificationService';
+import { NotificationService } from '../core/common/NotificationService';
 import { AccountAvatar } from '../components/AccountAvatar';
 
 @Builder

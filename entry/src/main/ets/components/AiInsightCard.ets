@@ -1,4 +1,4 @@
-import { AiTodo } from '../common/MailAi';
+import { AiTodo } from '../core/common/MailAi';
 
 @Component
 export struct AiInsightCard {

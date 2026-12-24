@@ -1,10 +1,10 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { SettingsCard, settingsMenu } from '../components/SettingsCard';
-import { AppUpdate } from '../common/AppUpdate';
+import { AppUpdate } from '../core/common/AppUpdate';
 import { HdsNavDestination } from '@kit.UIDesignKit';
 import { bundleManager } from '@kit.AbilityKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
 
 @Builder
 export function AboutBuilder() {

@@ -1,20 +1,22 @@
-import { NotificationService } from '../common/NotificationService';
-import { AppUpdate } from '../common/AppUpdate';
-import { AccentColors } from '../common/AccentColors';
+import { ReadPresentation } from '../common/ReadPresentation';
+import { AdaptiveLayout } from '../core/common/harmony/AdaptiveLayout';
+import { NotificationService } from '../core/common/NotificationService';
+import { AppUpdate } from '../core/common/AppUpdate';
+import { AccentColors } from '../core/common/AccentColors';
 import { BlurStrategy, HdsNavigation, HdsNavigationTitleMode, HdsSideBar, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit';
 import { GlassMaterial } from '../common/GlassMaterial';
 import { CapsuleSegmentButtonV2, ColorMetrics, display, LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier } from '@kit.ArkUI';
 import { SettingsPanel } from './Settings';
-import { SettingsStore } from '../common/SettingsStore';
-import { SafeArea } from '../common/SafeArea';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { SafeArea } from '../core/common/SafeArea';
 import { AccountSwitcher } from '../components/AccountSwitcher';
 import { SideBarPanel } from '../components/SideBarPanel';
 import { MailListPanel } from '../components/MailListPanel';
-import { AuthType, FolderInfo, Folders, MailAccount, MailItem, MockData } from '../model/MailModels';
-import { MailDetailParams } from '../common/RouteParams';
-import { AccountStore } from '../common/AccountStore';
-import { MailActions } from '../common/mail/MailActions';
-import { MailSync } from '../common/mail/MailSync';
+import { AuthType, FolderInfo, Folders, MailAccount, MailItem, MockData } from '../core/model/MailModels';
+import { MailDetailParams } from '../core/common/RouteParams';
+import { AccountStore } from '../core/common/AccountStore';
+import { MailActions } from '../core/common/mail/MailActions';
+import { MailSync } from '../core/common/mail/MailSync';
 
 @Entry
 @Component
@@ -113,9 +115,10 @@ struct Index {
     this.openNotificationInbox();
   }
 
-  private openNotificationInbox(): void {
+  private async openNotificationInbox(): Promise<void> {
     if (!this.storeReady) return;
-    const id = NotificationService.takeLaunchAccount();
+    const target = NotificationService.takeLaunch();
+    const id = target.accountId;
     if (!id) return;
     const account = MockData.findAccountById(id);
     if (!account || !account.isReal) return;
@@ -130,8 +133,27 @@ struct Index {
     this.mailSegment = 0;
     this.inboxLaunchTick++;
     this.resetInboxState(false);
-    if (id !== this.activeAccountId) this.switchAccount(id);
-    else if (!this.syncing) this.refreshCurrentMailbox();
+    if (id !== this.activeAccountId) await this.switchAccount(id);
+    else this.refreshCurrentMailbox();
+    if (!target.mailId || id !== this.activeAccountId || this.pageInfos.size() > 0) return;
+    const mail = MockData.findMailById(target.mailId);
+    if (mail && mail.accountId === id && mail.folder === Folders.INBOX) this.openMail(mail.id);
+  }
+
+  private openMail(id: string): void {
+    const mail = MockData.findMailById(id);
+    if (!mail || mail.accountId !== this.activeAccountId || this.pageInfos.size() > 0) return;
+    this.showSideBar = false;
+    const params: MailDetailParams = {
+      mailId: id,
+      accountId: mail.accountId,
+      onChanged: (): void => {
+        if (this.activeAccountId !== mail.accountId) return;
+        this.refreshTick++;
+        this.sidebarTick++;
+      }
+    };
+    this.pageInfos.pushPathByName('MailDetail', params);
   }
 
   private onForegroundTick(): void {
@@ -155,7 +177,6 @@ struct Index {
       return;
     }
     if (!this.isNavigableFolder(this.currentFolder)) this.currentFolder = Folders.INBOX;
-    this.syncError = MailSync.lastError;
     this.sidebarTick = this.sidebarTick + 1;
     this.refreshTick = this.refreshTick + 1;
   }
@@ -184,7 +205,14 @@ struct Index {
     this.hasMicrosoftAccount = found;
     const active: MailAccount | undefined = MockData.accounts.find((account: MailAccount): boolean => account.isActive);
     this.activeAccountId = active?.id ?? '';
-    this.folders = Folders.forAccount(this.activeAccountId);
+    this.syncError = active?.syncStatus ?? '';
+    const folders = Folders.forAccount(this.activeAccountId);
+    if (folders.length !== this.folders.length ||
+      folders.some((item: FolderInfo, i: number): boolean => item.key !== this.folders[i].key ||
+        item.label !== this.folders[i].label || item.depth !== this.folders[i].depth ||
+        item.symbol !== this.folders[i].symbol)) {
+      this.folders = folders;
+    }
   }
 
   private async initializeAccountState(): Promise<void> {
@@ -204,13 +232,8 @@ struct Index {
       this.storeReady = true;
       this.checkMarketUpdate();
       if (this.hasMicrosoftAccount) {
-        this.syncing = true;
-        this.openNotificationInbox();
-        // The sync publishes a MailEvents update that refreshes the list and the
-        // header; bumping the ticks here as well rebuilt the title bar twice.
-        await MailSync.syncAll();
-        this.syncing = false;
-        this.syncError = MailSync.lastError;
+        await this.openNotificationInbox();
+        await this.refreshCurrentMailbox();
       }
     } catch (error) {
       this.storeReady = false;
@@ -219,23 +242,17 @@ struct Index {
     }
   }
 
-  private refreshCurrentMailbox(): void {
-    if (!this.storeReady || !this.hasMicrosoftAccount) return;
-    AccountStore.init(getContext(this)).then((): void => {
-      this.syncing = true;
-      MailSync.syncAll().then((count: number): void => {
-        this.syncing = false;
-        this.syncError = MailSync.lastError;
-        this.sidebarTick = this.sidebarTick + 1;
-        this.refreshTick = this.refreshTick + 1;
-      }).catch((error: Error): void => {
-        this.syncing = false;
-        this.syncError = error.message;
-        console.info('PureMail foreground refresh failed');
-      });
-    }).catch((): void => {
-      console.info('PureMail foreground account store init failed');
-    });
+  private async refreshCurrentMailbox(): Promise<void> {
+    if (!this.storeReady || !this.hasMicrosoftAccount || this.syncing) return;
+    this.syncing = true;
+    try {
+      await MailSync.syncAll();
+      this.syncError = MockData.findAccountById(this.activeAccountId)?.syncStatus ?? '';
+    } catch (error) {
+      this.syncError = '同步失败，请检查网络';
+    } finally {
+      this.syncing = false;
+    }
   }
 
   aboutToAppear(): void {
@@ -254,22 +271,15 @@ struct Index {
     this.initializeAccountState();
   }
 
-  onPageShow(): void {
-    this.refreshTick = this.refreshTick + 1;
-    this.sidebarTick = this.sidebarTick + 1;
-    this.syncAccountSession();
-    this.refreshCurrentMailbox();
-  }
-
   private isWide(): boolean {
-    if (this.viewportWidth > 0) return this.viewportWidth >= 600;
+    if (this.viewportWidth > 0) return this.viewportWidth >= AdaptiveLayout.MEDIUM_MIN_VP;
     const d: display.Display = display.getDefaultDisplaySync();
     const wVp: number = d.width / d.densityPixels;
-    return wVp >= 600;
+    return wVp >= AdaptiveLayout.MEDIUM_MIN_VP;
   }
 
   private unreadText(tick: number): string {
-    const n: number = MockData.folderUnread(this.currentFolder, this.activeAccountId);
+    const n: number = ReadPresentation.unread(this.currentFolder, this.activeAccountId);
     return n > 0 ? `${n} 封未读` : '';
   }
 
@@ -314,7 +324,6 @@ struct Index {
     if (!this.showSideBar || !this.isNavigableFolder(key)) return;
     this.folderNavigationUnlocked = true;
     this.currentFolder = key;
-    this.refreshTick = this.refreshTick + 1;
     if (!this.isWide()) this.showSideBar = false;
   }
 
@@ -326,9 +335,7 @@ struct Index {
     try {
       const count: number = await MailSync.syncAll();
       this.syncing = false;
-      this.syncError = MailSync.lastError;
-      this.refreshTick = this.refreshTick + 1;
-      this.sidebarTick = this.sidebarTick + 1;
+      this.syncError = MockData.findAccountById(this.activeAccountId)?.syncStatus ?? '';
       this.getUIContext().getPromptAction().showToast({
         message: this.syncError.length > 0 && count > 0 ? `收到 ${count} 封新邮件，${this.syncError}` :
           this.syncError.length > 0 ? `同步失败：${this.syncError}` :
@@ -347,7 +354,7 @@ struct Index {
   private markAllRead(): void {
     if (this.markingRead || !this.activeAccountId) return;
     const unread = MockData.mailsByFolder(this.currentFolder, this.activeAccountId)
-      .filter((mail: MailItem): boolean => !mail.isRead);
+      .filter((mail: MailItem): boolean => !ReadPresentation.isRead(mail));
     if (unread.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: '当前文件夹没有未读邮件' });
       return;
@@ -382,7 +389,6 @@ struct Index {
 
   private toggleOnlyUnread(): void {
     this.onlyUnread = !this.onlyUnread;
-    this.refreshTick = this.refreshTick + 1;
   }
 
   private selectMailSegment(index: number): void {
@@ -576,7 +582,7 @@ struct Index {
   }
 
   private isWideViewport(width: number): boolean {
-    return width > 0 ? width >= 600 : this.isWide();
+    return width > 0 ? width >= AdaptiveLayout.MEDIUM_MIN_VP : this.isWide();
   }
 
   @Builder
@@ -650,17 +656,7 @@ struct Index {
             this.refreshTick = this.refreshTick + 1;
           });
         },
-        onOpenMail: (id: string): void => {
-          this.showSideBar = false;
-          const p: MailDetailParams = {
-            mailId: id,
-            onChanged: (): void => {
-              this.refreshTick = this.refreshTick + 1;
-              this.sidebarTick = this.sidebarTick + 1;
-            }
-          };
-          this.pageInfos.pushPathByName('MailDetail', p);
-        },
+        onOpenMail: (id: string): void => { this.openMail(id); },
         onCompose: (): void => { this.pageInfos.pushPathByName('Compose', null); },
         onAddAccount: (): void => {
           this.pageInfos.pushPathByName('AddAccount', null, (): void => {

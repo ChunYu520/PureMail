@@ -1,4 +1,4 @@
-import { MailAccount, MockData } from '../model/MailModels';
+import { MailAccount, MockData } from '../core/model/MailModels';
 
 @Builder
 export function AccountAvatar(account: MailAccount, diameter: number) {

@@ -55,7 +55,19 @@ if (-not (Test-Path ./build-profile.json5)) {
 
 按 [Microsoft OAuth 配置指南](docs/OAUTH_SETUP.md) 注册公共客户端、设置回调地址和 Microsoft Graph 委托权限，并填写应用的客户端 ID。登录使用 OAuth 2.0 授权码流程和 PKCE，无需在客户端保存应用密钥。
 
-### 3. 构建和安装
+### 3. 组装 Core、测试和构建
+
+使用 Node.js 24，首次组装需有 PureMail-Core 的读取权限。个人版采用 [core.lock](core.lock) 的完整提交及 [features.json](features.json)。运行前请核对 [迁移与验收记录](docs/Core-Migration.md)。
+
+```powershell
+node tools/assemble.mjs
+node --test .core/tests/*.mjs tests/*.mjs
+node tools/build.mjs --install
+```
+
+组装器在首次运行时检出固定提交，校验来源、版本和工作区，通过官方 installCore 生成依赖。后续不自动跟随 main。不要编辑 .core、entry/src/main/ets/core 或生成资源。宿主适配在 host 下，修改后重新组装。已有依赖时可省略 --install。构建使用本机 DevEco 和个人版签名，可用 DEVECO_HOME 指定安装目录。
+
+### 4. 使用 DevEco Studio
 
 1. 用 DevEco Studio 打开项目根目录，等待依赖同步完成。
 2. 在 **Project Structure → Signing Configs** 配置本机签名，确认 `default` 产品的 `signingConfig` 与签名配置名称一致。
@@ -74,8 +86,8 @@ if (-not (Test-Path ./build-profile.json5)) {
 | --- | --- |
 | [pages](entry/src/main/ets/pages) | 收件箱、阅读、写邮件和设置页面 |
 | [components](entry/src/main/ets/components) | 邮件列表、账号切换和设置组件 |
-| [common/mail](entry/src/main/ets/common/mail) | Microsoft Graph 接口、同步、邮件操作和 HTML 处理 |
-| [common/oauth](entry/src/main/ets/common/oauth) | Microsoft 登录与授权 |
+| [Core 邮件服务](https://github.com/ChunYu520/PureMail-Core/tree/292a1979c82314fffc1ef2e37d7d3f58889afa62/src/main/ets/common/mail) | Microsoft Graph 接口、同步、邮件操作和 HTML 处理 |
+| [个人版登录适配](host/oauth) | Microsoft 登录与授权 |
 | [entryability](entry/src/main/ets/entryability) | 应用入口和后台同步任务 |
 
 [隐私政策](docs/PRIVACY_POLICY.md) · [用户协议](docs/TERMS_OF_USE.md) · [反馈问题](https://github.com/yuki-hmos/PureMail/issues)

@@ -1,19 +1,22 @@
+import { AccountStore } from '../core/common/AccountStore';
+import { MailEvents } from '../core/common/MailEvents';
+import { ReadPresentation } from '../common/ReadPresentation';
 import { GlassMaterial } from '../common/GlassMaterial';
 import { HdsNavDestination, HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
+import { NavigationBack } from '../core/common/NavigationBack';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
-import { MailAi } from '../common/MailAi';
-import { MailClassifier } from '../common/mail/MailClassifier';
-import { MailHtml } from '../common/mail/MailHtml';
-import { GraphMailService } from '../common/mail/GraphMailService';
-import { OAuthManager } from '../common/oauth/OAuthManager';
-import { Folders, MailAttachment, MailItem, MockData } from '../model/MailModels';
-import { MailDetailParams, ComposeParams } from '../common/RouteParams';
-import { MailActions } from '../common/mail/MailActions';
-import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../common/SettingsStore';
+import { MailAi } from '../core/common/MailAi';
+import { MailClassifier } from '../core/common/mail/MailClassifier';
+import { MailHtml } from '../core/common/mail/MailHtml';
+import { GraphMailService } from '../core/common/mail/GraphMailService';
+import { OAuthManager } from '../core/common/oauth/OAuthManager';
+import { Folders, MailAttachment, MailItem, MockData } from '../core/model/MailModels';
+import { MailDetailParams, ComposeParams } from '../core/common/RouteParams';
+import { MailActions } from '../core/common/mail/MailActions';
+import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../core/common/SettingsStore';
 import { common } from '@kit.AbilityKit';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { AttachmentFiles } from '../core/common/mail/AttachmentFiles';
 
 @Builder
 export function MailDetailBuilder() {
@@ -43,35 +46,33 @@ struct MailDetail {
   private scroller: Scroller = new Scroller();
   private tabsController: HdsTabsController = new HdsTabsController();
   private bodyController: webview.WebviewController = new webview.WebviewController();
-  private onChanged: (() => void) | null = null;
 
   private deleting: boolean = false;
   @State private starred: boolean = false;
   private starring: boolean = false;
   private visible: boolean = false;
 
-  private async setFlag(field: 'read' | 'star', enabled: boolean): Promise<void> {
-    if (field === 'star' && this.starring) return;
-    if (field === 'star') this.starring = true;
+  private async setStar(enabled: boolean): Promise<void> {
+    if (this.starring) return;
+    this.starring = true;
     try {
-      const saved = await MailActions.setFlag(this.mail, field, enabled);
-      if (field === 'star') this.starred = enabled;
-      else this.mail.isRead = enabled;
+      const saved = await MailActions.setFlag(this.mail, 'star', enabled);
+      this.starred = enabled;
       if (!saved && this.visible) {
         this.getUIContext().getPromptAction().showToast({ message: '本机缓存更新失败，请重新同步' });
       }
     } catch (_) {
       if (this.visible) {
         this.getUIContext().getPromptAction().showToast({
-          message: field === 'star' ? '星标更新失败，请重试' : '未能同步已读状态，请刷新后重试'
+          message: '星标更新失败，请重试'
         });
       }
     } finally {
-      if (field === 'star') this.starring = false;
+      this.starring = false;
     }
   }
 
-  private loadMail(id: string): void {
+  private loadMail(id: string, invalidate: () => void): void {
     const m: MailItem | undefined = MockData.findMailById(id);
     if (m !== undefined) {
       this.mail = m;
@@ -82,7 +83,10 @@ struct MailDetail {
       this.htmlRenderFailed = false;
       this.htmlLoadStarted = false;
       this.found = true;
-      if (!m.isRead) this.setFlag('read', true);
+      const prompt = this.getUIContext().getPromptAction();
+      ReadPresentation.opened(m, invalidate, (message: string): void => {
+        if (MockData.findAccountById(m.accountId)?.isActive) prompt.showToast({ message: message });
+      });
     }
   }
 
@@ -181,7 +185,19 @@ struct MailDetail {
     this.attachmentError = '';
     try {
       const token = await OAuthManager.getAccessToken(account);
-      this.attachments = await GraphMailService.listAttachments(token, this.mail.serverId);
+      const id = this.mail.id;
+      const serverId = this.mail.serverId;
+      const attachments = await GraphMailService.listAttachments(token, serverId);
+      const current = MockData.findMailById(id);
+      if (!current || current.serverId !== serverId || this.mail.id !== id) return;
+      this.attachments = attachments;
+      if (JSON.stringify(current.attachments) !== JSON.stringify(attachments)) {
+        current.attachments = attachments;
+        MailEvents.notify();
+        AccountStore.cacheAttachmentNames(current).catch((): void => {
+          console.info('PureMail attachment name cache unavailable');
+        });
+      }
     } catch (error) {
       this.attachmentError = error instanceof Error ? error.message : '请检查网络连接后重试';
     } finally {
@@ -195,21 +211,8 @@ struct MailDetail {
     if (account === undefined || attachment.serverId.length === 0) return;
     this.downloadingAttachment = attachment.serverId;
     try {
-      const token = await OAuthManager.getAccessToken(account);
-      const bytes = await GraphMailService.downloadAttachment(token, this.mail.serverId, attachment.serverId);
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const fileName = attachment.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
-      const targets = await new picker.DocumentViewPicker(context).save({
-        newFileNames: [fileName.length > 0 && fileName !== '.' && fileName !== '..' ? fileName : '附件']
-      });
-      if (targets.length === 0) return;
-      const file = await fileIo.open(targets[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
-      try {
-        const written = await fileIo.write(file.fd, bytes);
-        if (written !== bytes.byteLength) throw new Error('文件未完整写入');
-      } finally {
-        await fileIo.close(file);
-      }
+      if (!await AttachmentFiles.save(context, this.mail, attachment)) return;
       this.getUIContext().getPromptAction().showToast({ message: '附件已保存' });
     } catch (error) {
       const message = error instanceof Error ? error.message : '请检查网络或文件保存位置';
@@ -575,7 +578,7 @@ struct MailDetail {
         } else if (index === 1) {
           this.openCompose('forward');
         } else if (index === 2) {
-          this.setFlag('star', !this.starred);
+          this.setStar(!this.starred);
         } else if (index === 3) {
           this.deleteMail();
         }
@@ -602,20 +605,14 @@ struct MailDetail {
     .onReady((ctx: NavDestinationContext) => {
       const p = ctx.pathInfo.param as MailDetailParams;
       if (p) {
-        this.onChanged = p.onChanged;
-        this.loadMail(p.mailId);
+        this.loadMail(p.mailId, p.onChanged);
         this.loadInlineImages();
-        this.loadAttachments();
+        if (!this.attachments.length) this.loadAttachments();
       }
     })
     .onShown(() => { this.visible = true; })
     .onHidden(() => { this.visible = false; })
-    .onWillDisappear(() => {
-      this.visible = false;
-      if (this.onChanged !== null) {
-        this.onChanged();
-      }
-    })
+    .onWillDisappear(() => { this.visible = false; })
     .onBackPressed((): boolean => NavigationBack.pop(this.pageInfos))
   }
 }

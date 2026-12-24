@@ -1,9 +1,9 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { SettingsCard, settingsMenu } from '../components/SettingsCard';
 import { HdsColorPicker, HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { SettingsStore, THEME_DARK, THEME_LIGHT, THEME_SYSTEM } from '../common/SettingsStore';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { SettingsStore, THEME_DARK, THEME_LIGHT, THEME_SYSTEM } from '../core/common/SettingsStore';
 
 @Builder
 export function ThemeSettingsBuilder() {

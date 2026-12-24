@@ -1,17 +1,17 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { settingsMenu } from '../components/SettingsCard';
-import { AccentColors } from '../common/AccentColors';
+import { AccentColors } from '../core/common/AccentColors';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { AuthType, MailAccount, MockData, ProviderPreset } from '../model/MailModels';
-import { AccountStore } from '../common/AccountStore';
-import { OAuthManager } from '../common/oauth/OAuthManager';
-import { OAuthException, OAuthErrorKind, OAuthFlow, OAuthLoginResult } from '../common/oauth/OAuthModels';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { AuthType, MailAccount, MockData, ProviderPreset } from '../core/model/MailModels';
+import { AccountStore } from '../core/common/AccountStore';
+import { OAuthManager } from '../core/common/oauth/OAuthManager';
+import { OAuthException, OAuthErrorKind, OAuthFlow, OAuthLoginResult } from '../core/common/oauth/OAuthModels';
 import { OAuthWebLogin } from '../components/OAuthWebLogin';
-import { MailSync } from '../common/mail/MailSync';
-import { GraphMailService } from '../common/mail/GraphMailService';
-import { MailEvents } from '../common/MailEvents';
+import { MailSync } from '../core/common/mail/MailSync';
+import { GraphMailService } from '../core/common/mail/GraphMailService';
+import { MailEvents } from '../core/common/MailEvents';
 
 const ACCENT_COLORS: string[] = ['#3478F6', '#0E9F6E', '#F08C2E', '#8A63E8', '#E85D75'];
 
@@ -116,9 +116,8 @@ struct AddAccount {
     acc.avatarChecked = false;
     this.oauthBusy = false;
     this.getUIContext().getPromptAction().showToast({ message: '登录成功，正在同步邮件和目录' });
-    MailSync.syncAccount(acc, result.token.accessToken).catch((error: Error): void => {
-      MailSync.lastError = error.message;
-      MailEvents.notify();
+    MailSync.syncAccount(acc, result.token.accessToken).catch((): void => {
+      // Core publishes account-specific syncStatus through MailEvents.
     });
     NavigationBack.pop(this.pageInfos);
     MailEvents.notify();

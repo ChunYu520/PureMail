@@ -1,15 +1,15 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { ComposeParams } from '../common/RouteParams';
-import { MailAccount, MailItem, MockData } from '../model/MailModels';
-import { AccountStore } from '../common/AccountStore';
-import { OAuthManager } from '../common/oauth/OAuthManager';
-import { OutgoingAttachment, OutgoingMail } from '../common/mail/OutgoingMail';
-import { GraphMailService } from '../common/mail/GraphMailService';
-import { MailEvents } from '../common/MailEvents';
-import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../common/SettingsStore';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { ComposeParams } from '../core/common/RouteParams';
+import { MailAccount, MailItem, MockData } from '../core/model/MailModels';
+import { AccountStore } from '../core/common/AccountStore';
+import { OAuthManager } from '../core/common/oauth/OAuthManager';
+import { OutgoingAttachment, OutgoingMail } from '../core/common/mail/OutgoingMail';
+import { GraphMailService } from '../core/common/mail/GraphMailService';
+import { MailEvents } from '../core/common/MailEvents';
+import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../core/common/SettingsStore';
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
@@ -458,7 +458,7 @@ struct Compose {
           .backgroundColor($r('app.color.card_bg'))
           .borderRadius(16)
 
-          Web({ src: $rawfile('compose-editor.html'), controller: this.editor })
+          Web({ src: $rawfile('core/compose-editor.html'), controller: this.editor })
             .width('100%')
             .height(420)
             .borderRadius(16)

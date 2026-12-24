@@ -1,9 +1,10 @@
-import { MailItem, MockData } from '../model/MailModels';
+import { MailItem, MockData } from '../core/model/MailModels';
 
 @Component
 export struct MailCard {
   @StorageProp('puremail_mail_insights_enabled') insightsEnabled: boolean = false;
   @Prop mail: MailItem = new MailItem();
+  @Prop read: boolean = false;
   @Prop showAccount: boolean = false;
   onOpen: (id: string) => void = (id: string): void => {};
 
@@ -20,7 +21,7 @@ export struct MailCard {
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
         }
-        if (!this.mail.isRead) {
+        if (!this.read) {
           Circle()
             .width(12)
             .height(12)
@@ -34,8 +35,8 @@ export struct MailCard {
         Row() {
           Text(this.mail.fromName || this.mail.fromAddr)
             .fontSize(15)
-            .fontWeight(this.mail.isRead ? FontWeight.Normal : FontWeight.Bold)
-            .fontColor(this.mail.isRead ? $r('app.color.text_sec') : $r('app.color.text_main'))
+            .fontWeight(this.read ? FontWeight.Normal : FontWeight.Bold)
+            .fontColor(this.read ? $r('app.color.text_sec') : $r('app.color.text_main'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
@@ -52,7 +53,7 @@ export struct MailCard {
         Row() {
           Text(this.mail.subject || '（无主题）')
             .fontSize(16)
-            .fontWeight(this.mail.isRead ? FontWeight.Medium : FontWeight.Bold)
+            .fontWeight(this.read ? FontWeight.Medium : FontWeight.Bold)
             .fontColor($r('app.color.text_main'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -97,7 +98,7 @@ export struct MailCard {
     .padding({ left: 16, right: 0, top: 14, bottom: 14 })
     .backgroundColor($r('app.color.card_bg'))
     .accessibilityGroup(true)
-    .accessibilityText((this.mail.isRead ? '已读，' : '未读，') +
+    .accessibilityText((this.read ? '已读，' : '未读，') +
       (this.mail.fromName || this.mail.fromAddr) + '，' + (this.mail.subject || '无主题') +
       (this.mail.hasAttachment ? '，有附件' : '') + (this.mail.isStarred ? '，已加星标' : '') +
       '，' + this.mail.dateText + '，' + MockData.accountLabel(this.mail.accountId))

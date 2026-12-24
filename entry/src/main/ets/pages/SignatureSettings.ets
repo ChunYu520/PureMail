@@ -1,12 +1,12 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { settingsMenu } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { MailSignature, SettingsStore } from '../common/SettingsStore';
-import { SignatureEditorParams } from '../common/RouteParams';
-import { AccentColors } from '../common/AccentColors';
-import { MailAccount, MockData } from '../model/MailModels';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { MailSignature, SettingsStore } from '../core/common/SettingsStore';
+import { SignatureEditorParams } from '../core/common/RouteParams';
+import { AccentColors } from '../core/common/AccentColors';
+import { MailAccount, MockData } from '../core/model/MailModels';
 
 @Builder
 export function SignatureSettingsBuilder() {

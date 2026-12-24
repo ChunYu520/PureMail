@@ -1,6 +1,6 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { webview } from '@kit.ArkWeb';
-import { OAuthUrl } from '../common/oauth/OAuthUrl';
+import { OAuthUrl } from '../core/common/oauth/OAuthUrl';
 
 /**
  * In-app OAuth consent page.

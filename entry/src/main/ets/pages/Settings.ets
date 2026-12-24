@@ -1,13 +1,13 @@
 import { SettingsCard, SettingsHeader } from '../components/SettingsCard';
 import { curves } from '@kit.ArkUI';
 import { HdsNavigation } from '@kit.UIDesignKit';
-import { PanelRoute } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { MailAccount, MockData } from '../model/MailModels';
-import { SettingsStore } from '../common/SettingsStore';
-import { AccountStore } from '../common/AccountStore';
+import { PanelRoute } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { MailAccount, MockData } from '../core/model/MailModels';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { AccountStore } from '../core/common/AccountStore';
 import { common } from '@kit.AbilityKit';
-import { NotificationService } from '../common/NotificationService';
+import { NotificationService } from '../core/common/NotificationService';
 import { AccountAvatar } from '../components/AccountAvatar';
 
 interface SettingItem {

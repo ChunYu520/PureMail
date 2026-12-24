@@ -25,9 +25,11 @@ export class OAuthProviders {
     return id.length > 0 && id.indexOf('YOUR_') < 0 && id.indexOf('PASTE_') < 0;
   }
 
-  static redirectUri(providerKey: string, port: number): string {
-    // Microsoft Entra public clients use a localhost loopback redirect.
-    return `http://localhost:${port}/`;
+  static readonly REDIRECT_URI: string = 'http://localhost:53682/';
+
+  static acceptsToken(id: string, accountProvider: string, provider: string): boolean {
+    return id.length > 0 && accountProvider === OAuthProviders.MICROSOFT &&
+      OAuthProviders.isOAuthProvider(provider);
   }
 
   private static microsoft(): OAuthProviderConfig {
@@ -37,8 +39,6 @@ export class OAuthProviders {
     config.clientId = MICROSOFT_CLIENT_ID.trim();
     config.authEndpoint = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
     config.tokenEndpoint = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-    // The Outlook IMAP/SMTP access token has an outlook.office.com audience,
-    // so it cannot call Microsoft Graph. The email comes from the id_token.
     config.userInfoEndpoint = '';
     config.scopes = [
       'openid',

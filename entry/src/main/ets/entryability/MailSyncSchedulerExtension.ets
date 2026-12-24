@@ -1,8 +1,8 @@
 import { WorkSchedulerExtensionAbility, workScheduler } from '@kit.BackgroundTasksKit';
-import { AccountStore } from '../common/AccountStore';
-import { SettingsStore } from '../common/SettingsStore';
-import { MailSync } from '../common/mail/MailSync';
-import { MockData } from '../model/MailModels';
+import { AccountStore } from '../core/common/AccountStore';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { MailSync } from '../core/common/mail/MailSync';
+import { MockData } from '../core/model/MailModels';
 
 export default class MailSyncSchedulerExtension extends WorkSchedulerExtensionAbility {
   private syncing: boolean = false;

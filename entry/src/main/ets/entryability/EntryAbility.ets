@@ -1,22 +1,26 @@
-import { NotificationService } from '../common/NotificationService';
-import { AppUpdate } from '../common/AppUpdate';
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { ProductLifecycle } from '../core/common/ProductLifecycle';
+import { NotificationService } from '../core/common/NotificationService';
+import { AppUpdate } from '../core/common/AppUpdate';
+import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { SafeArea } from '../common/SafeArea';
-import { AccountStore } from '../common/AccountStore';
-import { SettingsStore } from '../common/SettingsStore';
-import { MockData } from '../model/MailModels';
-import { MailEvents } from '../common/MailEvents';
-import { MailSync } from '../common/mail/MailSync';
+import { SafeArea } from '../core/common/SafeArea';
+import { AccountStore } from '../core/common/AccountStore';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { MockData } from '../core/model/MailModels';
+import { MailEvents } from '../core/common/MailEvents';
+import { MailSync } from '../core/common/mail/MailSync';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
+  private settingsReady: Promise<void> = Promise.resolve();
+  private windowGeneration: number = 0;
   private inForeground: boolean = false;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    ProductLifecycle.init(this.context);
     NotificationService.captureLaunch(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     // Clear demo data before any async initialization so a slow or failing DB
@@ -28,8 +32,7 @@ export default class EntryAbility extends UIAbility {
     // page uses it to discard any page stack restored by the UI framework.
     AppStorage.setOrCreate('puremail_launch_tick', Date.now());
     AppStorage.setOrCreate('puremail_current_folder', 'inbox');
-    AppStorage.set('puremail_current_folder', 'inbox');
-    SettingsStore.init(this.context).catch((err: BusinessError) => {
+    this.settingsReady = SettingsStore.init(this.context).catch((err: BusinessError) => {
       hilog.error(DOMAIN, 'testTag', 'SettingsStore init fail: %{public}s', JSON.stringify(err));
     });
     AccountStore.init(this.context).then((): void => {
@@ -68,31 +71,29 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to set full-screen. Cause: %{public}s', JSON.stringify(err));
     });
 
-    windowStage.loadContent('pages/Index', (err) => {
-      if (err.code) {
-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
-        return;
-      }
-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
+    // Apply the saved appearance before mounting the first frame. A window may
+    // have been destroyed while Preferences was opening.
+    const generation = ++this.windowGeneration;
+    this.settingsReady.then((): void => {
+      if (generation !== this.windowGeneration) return;
+      windowStage.loadContent('pages/Index', (err) => {
+        if (err.code) hilog.error(DOMAIN, 'testTag', 'Failed to load content: %{public}d', err.code);
+      });
     });
-
-    try {
-      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-    } catch (err) {
-      hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
-    }
   }
 
   onWindowStageDestroy(): void {
+    this.windowGeneration++;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
   }
 
   onForeground(): void {
+    ProductLifecycle.resume();
     AppUpdate.foreground = true;
     this.inForeground = true;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
     AppStorage.set('puremail_foreground_tick', Date.now());
-    Promise.all([SettingsStore.init(this.context), AccountStore.init(this.context)]).then((): void => {
+    Promise.all([this.settingsReady, AccountStore.init(this.context)]).then((): void => {
       MockData.clearDemoData();
       MailSync.configureBackgroundSync();
       if (this.inForeground) MailSync.startForegroundPolling();
@@ -111,6 +112,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    ProductLifecycle.suspend();
     AppUpdate.foreground = false;
     this.inForeground = false;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');

@@ -1,0 +1,23 @@
+{
+  "organization": false,
+  "international": false,
+  "workCenter": false,
+  "appLock": false,
+  "reminders": false,
+  "share": false,
+  "dragDrop": false,
+  "adaptiveLayout": true,
+  "multiWindow": false,
+  "forms": false,
+  "liveView": false,
+  "hdsVisual": false,
+  "shortcuts": false,
+  "continuation": false,
+  "antiPeep": false,
+  "securePaste": false,
+  "snooze": false,
+  "privacyWindow": false,
+  "smartScan": false,
+  "remoteCamera": false,
+  "intents": false
+}

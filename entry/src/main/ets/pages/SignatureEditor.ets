@@ -1,10 +1,10 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { SettingsHeader } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SettingsStore } from '../common/SettingsStore';
-import { SignatureEditorParams } from '../common/RouteParams';
-import { AccentColors } from '../common/AccentColors';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { SignatureEditorParams } from '../core/common/RouteParams';
+import { AccentColors } from '../core/common/AccentColors';
 
 @Builder
 export function SignatureEditorBuilder() {

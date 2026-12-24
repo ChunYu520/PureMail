@@ -1,8 +1,9 @@
+import { ReadPresentation } from '../common/ReadPresentation';
 import { GlassMaterial } from '../common/GlassMaterial';
-import { AccentColors } from '../common/AccentColors';
-import { SafeArea } from '../common/SafeArea';
+import { AccentColors } from '../core/common/AccentColors';
+import { SafeArea } from '../core/common/SafeArea';
 import { AccountSwitcher } from './AccountSwitcher';
-import { FolderInfo, MailAccount, MockData } from '../model/MailModels';
+import { FolderInfo, MailAccount, MockData } from '../core/model/MailModels';
 
 const SIDEBAR_SUBMENU_TRANSITION: TransitionEffect = TransitionEffect.OPACITY
   .combine(TransitionEffect.translate({ y: 10 }))
@@ -73,7 +74,7 @@ export struct SideBarPanel {
   }
 
   private unread(key: string, tick: number): number {
-    return MockData.folderUnread(key, this.accountId);
+    return ReadPresentation.unread(key, this.accountId);
   }
 
   @Builder

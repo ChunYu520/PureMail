@@ -1,8 +1,8 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { settingsMenu } from '../components/SettingsCard';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
 
 @Builder
 export function HelpCenterBuilder() {

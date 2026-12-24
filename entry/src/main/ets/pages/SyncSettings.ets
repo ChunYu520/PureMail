@@ -1,11 +1,11 @@
 import { GlassMaterial } from '../common/GlassMaterial';
 import { SettingsCard, settingsMenu } from '../components/SettingsCard';
-import { AccentColors } from '../common/AccentColors';
+import { AccentColors } from '../core/common/AccentColors';
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { NavigationBack } from '../common/NavigationBack';
-import { SafeArea } from '../common/SafeArea';
-import { SettingsStore } from '../common/SettingsStore';
-import { MailSync } from '../common/mail/MailSync';
+import { NavigationBack } from '../core/common/NavigationBack';
+import { SafeArea } from '../core/common/SafeArea';
+import { SettingsStore } from '../core/common/SettingsStore';
+import { MailSync } from '../core/common/mail/MailSync';
 
 @Builder
 export function SyncSettingsBuilder() {

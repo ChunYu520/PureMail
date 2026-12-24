@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
-import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../common/SettingsStore';
+import { SettingsStore, THEME_DARK, THEME_LIGHT } from '../core/common/SettingsStore';
 
 @Component
 export struct LegalDocumentView {

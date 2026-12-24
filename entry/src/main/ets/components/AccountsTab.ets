@@ -1,9 +1,10 @@
+import { ReadPresentation } from '../common/ReadPresentation';
 import { GlassMaterial } from '../common/GlassMaterial';
-import { SafeArea } from '../common/SafeArea';
-import { MailAccount, MockData } from '../model/MailModels';
-import { AccountStore } from '../common/AccountStore';
-import { MailEvents } from '../common/MailEvents';
-import { MailSync } from '../common/mail/MailSync';
+import { SafeArea } from '../core/common/SafeArea';
+import { MailAccount, MockData } from '../core/model/MailModels';
+import { AccountStore } from '../core/common/AccountStore';
+import { MailEvents } from '../core/common/MailEvents';
+import { MailSync } from '../core/common/mail/MailSync';
 import { AccountAvatar } from './AccountAvatar';
 
 @Component
@@ -91,12 +92,12 @@ export struct AccountsTab {
           ForEach(this.accounts.filter((acc: MailAccount): boolean => acc.isActive), (acc: MailAccount) => {
             this.sectionTitle('当前账户')
             this.accountCard(acc)
-          }, (acc: MailAccount) => `${acc.id}-${acc.avatarPixelMap !== null}-${acc.unreadCount}`)
+          }, (acc: MailAccount) => `${acc.id}-${acc.avatarPixelMap !== null}-${ReadPresentation.unread('inbox', acc.id)}`)
           if (this.accounts.some((acc: MailAccount): boolean => !acc.isActive)) {
             this.sectionTitle('其他账户')
             ForEach(this.accounts.filter((acc: MailAccount): boolean => !acc.isActive), (acc: MailAccount) => {
               this.accountCard(acc)
-            }, (acc: MailAccount) => `${acc.id}-${acc.avatarPixelMap !== null}-${acc.unreadCount}`)
+            }, (acc: MailAccount) => `${acc.id}-${acc.avatarPixelMap !== null}-${ReadPresentation.unread('inbox', acc.id)}`)
           }
 
           Button({ type: ButtonType.ROUNDED_RECTANGLE }) {
@@ -234,7 +235,7 @@ export struct AccountsTab {
 
       Divider().color($r('app.color.input_bg'))
       Row({ space: 8 }) {
-        Text(`${acc.providerLabel} · 未读 ${acc.unreadCount} 封`)
+        Text(`${acc.providerLabel} · 未读 ${ReadPresentation.unread('inbox', acc.id)} 封`)
           .layoutWeight(1)
           .fontSize(12)
           .fontColor($r('app.color.text_sec'))
